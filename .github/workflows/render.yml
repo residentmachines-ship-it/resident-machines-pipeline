@@ -1,0 +1,135 @@
+# render.yml - DRAFT for the new public media repo (Phase 0, not yet live)
+# Renders approved scripts into preview MP4s and uploads them to Google Drive for Gate 3.
+# Manual Sections 6, 10 and 11D. It never publishes anything.
+#
+# Public-repo rules baked in:
+#  - Secrets come only from GitHub Secrets and are passed as env vars to the one step that needs them.
+#  - No preview, script, audio or image is committed or uploaded as an Actions artifact
+#    (artifacts and logs in a public repo can be read by anyone). Outputs go to Drive only.
+#  - Logs print item IDs and step names, never script text or tokens.
+
+name: render
+
+on:
+  workflow_dispatch:
+    inputs:
+      item_ids:
+        description: "Comma-separated calendar item IDs with status COMPLIANCE_PASS (e.g. CH1-2027-W02-001,CH1-2027-W02-002)"
+        required: true
+        type: string
+
+permissions:
+  contents: read            # read-only: the workflow never writes to the repo
+
+concurrency:
+  group: render
+  cancel-in-progress: false # queue renders, never run two at once on the same items
+
+env:
+  PYTHONUNBUFFERED: "1"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  MODEL_CACHE: ~/.cache/media-models
+
+jobs:
+  guard:
+    name: Kill switch and item check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      items: ${{ steps.check.outputs.items }}
+    steps:
+      - name: Repo-level kill switch (Actions variable PIPELINE_STATUS)
+        if: ${{ vars.PIPELINE_STATUS == 'PAUSED' }}
+        run: |
+          echo "PIPELINE_STATUS is PAUSED; nothing will run."
+          exit 1
+      - uses: actions/checkout@v4          # pin to a full commit SHA before going live
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements-guard.txt
+      - id: check
+        name: Read config.yaml + calendar, keep only COMPLIANCE_PASS items
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          CALENDAR_SHEET_ID: ${{ vars.CALENDAR_SHEET_ID }}
+          CONFIG_FILE_ID: ${{ vars.CONFIG_FILE_ID }}
+          PIPELINE_STATUS_VAR: ${{ vars.PIPELINE_STATUS }}
+        run: python -m pipeline.guard render --items "${{ inputs.item_ids }}" --github-output "$GITHUB_OUTPUT"
+
+  render:
+    name: Render ${{ matrix.item }}
+    needs: guard
+    if: ${{ needs.guard.outputs.items != '[]' }}
+    runs-on: ubuntu-latest           # public repo: 4 vCPU, 16 GB RAM, 14 GB SSD, free
+    timeout-minutes: 300             # GitHub's hard limit per job is 6 h
+    strategy:
+      fail-fast: false
+      max-parallel: 2                # keep Drive and model downloads gentle
+      matrix:
+        item: ${{ fromJSON(needs.guard.outputs.items) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: System packages
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core
+      - run: pip install -r requirements-render.txt
+      - name: Cache open-source models (Kokoro-82M, FLUX.1-schnell quantised)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/media-models
+          key: models-v1-${{ hashFiles('models.lock') }}
+
+      # Every step below retries twice with a wait, then marks the item FAILED (manual 10.2).
+      - name: 1 Fetch script + storyboard from Drive
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          CALENDAR_SHEET_ID: ${{ vars.CALENDAR_SHEET_ID }}
+          DRIVE_ROOT_ID: ${{ vars.DRIVE_ROOT_ID }}
+        run: ./pipeline/retry.sh fetch python -m pipeline.fetch_item "${{ matrix.item }}"
+      - name: 2 Voice (Kokoro-82M, Apache 2.0, voice af_heart) with word timings
+        run: ./pipeline/retry.sh tts python -m pipeline.tts "${{ matrix.item }}" --engine kokoro --voice af_heart
+      - name: 3 Captions from script text + TTS timings
+        run: ./pipeline/retry.sh captions python -m pipeline.captions "${{ matrix.item }}"
+      - name: 4 Images (FLUX.1-schnell, Apache 2.0; never FLUX.1-dev) + Pillow text
+        run: ./pipeline/retry.sh images python -m pipeline.images "${{ matrix.item }}"
+      - name: 5 Music bed from the pre-cleared library only
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          CALENDAR_SHEET_ID: ${{ vars.CALENDAR_SHEET_ID }}
+          DRIVE_ROOT_ID: ${{ vars.DRIVE_ROOT_ID }}
+        run: ./pipeline/retry.sh music python -m pipeline.music "${{ matrix.item }}" --library music_cleared
+      - name: 6 Assemble with FFmpeg (H.264, AAC 48 kHz, music ducked ~20 dB, -14 LUFS)
+        run: ./pipeline/retry.sh assemble python -m pipeline.assemble "${{ matrix.item }}"
+      - name: 7 QC (length per platform, loudness, clipping, safe zones, resolution)
+        run: python -m pipeline.qc "${{ matrix.item }}"
+      - name: 8 Upload preview to Drive previews/ and set calendar status RENDERED
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          CALENDAR_SHEET_ID: ${{ vars.CALENDAR_SHEET_ID }}
+          DRIVE_ROOT_ID: ${{ vars.DRIVE_ROOT_ID }}
+        run: ./pipeline/retry.sh upload python -m pipeline.upload_preview "${{ matrix.item }}"
+      - name: Mark FAILED on any error (no publish, slot is skipped)
+        if: failure()
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          CALENDAR_SHEET_ID: ${{ vars.CALENDAR_SHEET_ID }}
+          DRIVE_ROOT_ID: ${{ vars.DRIVE_ROOT_ID }}
+        run: python -m pipeline.mark_failed "${{ matrix.item }}" --workflow render --run-id "${{ github.run_id }}"
+      - name: Wipe local media
+        if: always()
+        run: rm -rf ./work
