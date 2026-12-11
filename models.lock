@@ -1,0 +1,21 @@
+{
+  "_comment": "Open models the render workflow downloads. Licences checked against Section 6/7 of the manual: commercial use allowed; FLUX.1-dev and other non-commercial weights are never used. sha256 null = not pinned yet: the first run prints each file's sha256 (look for 'models: pin'), paste them here so later runs refuse a changed file.",
+  "stable_diffusion_cpp": {
+    "repo": "https://github.com/leejet/stable-diffusion.cpp",
+    "tag": "master-1221-9e2415c",
+    "commit": "9e2415c1b05ae79ca0edea86c9c443e50426aaa8",
+    "licence": "MIT"
+  },
+  "files": {
+    "flux_diffusion": {"repo": "leejet/FLUX.1-schnell-gguf", "file": "flux1-schnell-q4_0.gguf", "revision": "main", "sha256": null,
+                       "licence": "Apache-2.0 (FLUX.1-schnell, quantised to 4-bit so it fits a 16 GB runner)"},
+    "flux_vae":       {"repo": "black-forest-labs/FLUX.1-schnell", "file": "ae.safetensors", "revision": "main", "sha256": null,
+                       "licence": "Apache-2.0"},
+    "clip_l":         {"repo": "comfyanonymous/flux_text_encoders", "file": "clip_l.safetensors", "revision": "main", "sha256": null,
+                       "licence": "MIT (OpenAI CLIP ViT-L/14 text encoder)"},
+    "t5xxl":          {"repo": "comfyanonymous/flux_text_encoders", "file": "t5xxl_fp8_e4m3fn.safetensors", "revision": "main", "sha256": null,
+                       "licence": "Apache-2.0 (Google T5 v1.1 XXL encoder, 8-bit)"}
+  },
+  "kokoro": {"repo": "hexgrad/Kokoro-82M", "package": "kokoro==0.9.4", "voice": "af_heart", "licence": "Apache-2.0",
+             "_note": "downloaded by the kokoro package itself and kept in the Actions cache"}
+}

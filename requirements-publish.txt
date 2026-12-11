@@ -1,0 +1,2 @@
+# Publish job. Installed with requirements-guard.txt by publish.yml.
+requests==2.*

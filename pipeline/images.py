@@ -1,0 +1,401 @@
+"""images.py ITEM [--engine flux|placeholder]
+
+Makes one full-size PNG per on-screen segment (see common.timeline):
+  work/ITEM/images/scene_NN.png, sting.png, sources.png   (1080x1920 or 1920x1080)
+  work/ITEM/thumbnail.jpg                                   (long videos, 1280x720)
+
+Scene visuals (SCRIPT_FORMAT.md):
+  flux  FLUX.1-schnell (Apache 2.0), quantised, run by stable-diffusion.cpp on CPU.
+        The model is loaded once in sd-server; sd-cli is the fallback.
+  card  brand card drawn with Pillow (title, up to 4 lines, or a big number).
+`on_screen` text is drawn on top with Pillow, inside the safe zone.
+--engine placeholder draws a labelled grey frame instead of calling FLUX (local tests only).
+Prompts are never printed; sd.cpp output goes to work/ITEM/sdcpp.log.
+"""
+import argparse
+import base64
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+from pipeline.common import (AMBER, ASSETS, FONT_B, FONT_M, FONT_XB, FORMATS, GRID, INK, MINT, SAFETY_LINE,
+                             SLATE, WHITE, PipelineError, item_dir, load_item_script, log, read_json, run,
+                             segment_image, timeline)
+
+STYLE = ("clean technical cutaway illustration, precise and accurate, soft studio lighting, "
+         "deep navy background with warm amber and mint accents, no text, no letters, no logos, no faces")
+PORT = 7861
+SD_BIN = Path(os.environ.get("SD_BIN_DIR", Path.home() / "sdcpp-bin"))
+
+
+def font(p, s):
+    return ImageFont.truetype(str(p), s)
+
+
+# ---------------------------------------------------------------- Pillow drawing
+
+def background(w, h, grid=True):
+    im = Image.new("RGB", (w, h), INK)
+    d = ImageDraw.Draw(im)
+    for y in range(h):
+        t = y / h
+        k = max(0.0, 1 - abs(t - 0.4) * 1.4)
+        d.line([(0, y), (w, y)], fill=tuple(int(INK[i] + (SLATE[i] - INK[i]) * k) for i in range(3)))
+    if grid:
+        st = max(40, w // 24)
+        for x in range(0, w, st):
+            d.line([(x, 0), (x, h)], fill=GRID)
+        for y in range(0, h, st):
+            d.line([(0, y), (w, y)], fill=GRID)
+    return im
+
+
+def wrap(d, text, f, max_w):
+    words, lines, cur = str(text).split(), [], ""
+    for w in words:
+        cand = (cur + " " + w).strip()
+        if d.textlength(cand, font=f) <= max_w or not cur:
+            cur = cand
+        else:
+            lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def fit_text(d, text, path, size, max_w, max_lines):
+    while size > 24:
+        f = font(path, size)
+        lines = wrap(d, text, f, max_w)
+        if len(lines) <= max_lines and all(d.textlength(l, font=f) <= max_w for l in lines):
+            return f, lines
+        size -= 4
+    f = font(path, 24)
+    return f, wrap(d, text, f, max_w)[:max_lines]
+
+
+def tag(d, x, y, text, size):
+    f = font(FONT_B, size)
+    tw = d.textlength(text, font=f)
+    pad = size * 0.45
+    d.rounded_rectangle([x, y, x + tw + 2 * pad, y + size * 1.6], radius=size * 0.8, fill=MINT)
+    d.text((x + pad, y + size * 0.28), text, font=f, fill=INK)
+    return y + size * 1.6
+
+
+def layout_box(w, h):
+    """Safe area for text: 9:16 keeps clear of the top bar, bottom third and right buttons."""
+    if h > w:
+        return 100, int(h * 0.16), w - 190, int(h * 0.64)
+    return 140, 120, w - 140, h - 170
+
+
+class Overflow(Exception):
+    pass
+
+
+def draw_card(w, h, v, pillar):
+    """Shrinks the text step by step until it fits the safe zone."""
+    for k in (1.0, 0.9, 0.8, 0.7, 0.62):
+        try:
+            return _card(w, h, v, pillar, k)
+        except Overflow:
+            continue
+    raise PipelineError("card text does not fit inside the safe zone; shorten it")
+
+
+def _card(w, h, v, pillar, k):
+    im = background(w, h)
+    d = ImageDraw.Draw(im)
+    x0, y0, x1, y1 = layout_box(w, h)
+    mw = x1 - x0
+    y = y0
+    if pillar:
+        y = tag(d, x0, y, pillar, 34 if h > w else 30) + 50
+    if v.get("big"):
+        f, lines = fit_text(d, v["big"], FONT_XB, int((260 if h > w else 220) * k), mw, 2)
+        for l in lines:
+            d.text((x0, y), l, font=f, fill=AMBER)
+            y += int(f.size * 1.1)
+        y += 20
+    if v.get("title"):
+        f, lines = fit_text(d, v["title"], FONT_XB, int((92 if h > w else 84) * k), mw, 4)
+        for l in lines:
+            d.text((x0, y), l, font=f, fill=WHITE)
+            y += int(f.size * 1.15)
+        y += 30
+    lf = font(FONT_M, int((54 if h > w else 46) * k))
+    for line in (v.get("lines") or [])[:4]:
+        wl = wrap(d, line, lf, mw - 60)
+        if y + len(wl) * lf.size * 1.3 > y1:
+            raise Overflow()
+        d.ellipse([x0, y + lf.size * 0.35, x0 + 22, y + lf.size * 0.35 + 22], fill=AMBER)
+        for l in wl:
+            d.text((x0 + 50, y), l, font=lf, fill=WHITE)
+            y += int(lf.size * 1.3)
+        y += 18
+    if y > y1:
+        raise Overflow()
+    return im
+
+
+def draw_label(im, text):
+    w, h = im.size
+    d = ImageDraw.Draw(im, "RGBA")
+    x0, y0, x1, _ = layout_box(w, h)
+    f, lines = fit_text(d, text, FONT_XB, 70 if h > w else 60, x1 - x0 - 60, 2)
+    lh = int(f.size * 1.2)
+    box_h = lh * len(lines) + 40
+    d.rounded_rectangle([x0 - 10, y0 - 20, x1, y0 - 20 + box_h], radius=24, fill=INK + (215,))
+    y = y0
+    for l in lines:
+        d.text((x0 + 20, y), l, font=f, fill=WHITE)
+        y += lh
+    return im
+
+
+def draw_sting(w, h, channel):
+    im = background(w, h, grid=False)
+    logo = Image.open(ASSETS / "brand" / "profile_800.png").convert("RGBA")
+    s = int(min(w, h) * 0.42)
+    logo = logo.resize((s, s), Image.LANCZOS)
+    mask = Image.new("L", (s, s), 0)
+    ImageDraw.Draw(mask).ellipse([0, 0, s, s], fill=255)
+    im.paste(logo, ((w - s) // 2, (h - s) // 2 - int(h * 0.05)), mask)
+    d = ImageDraw.Draw(im)
+    f = font(FONT_XB, int(min(w, h) * 0.07))
+    tw = d.textlength(channel, font=f)
+    d.text(((w - tw) / 2, (h + s) / 2), channel, font=f, fill=WHITE)
+    return im
+
+
+def draw_sources(w, h, sources, safety):
+    im = background(w, h)
+    d = ImageDraw.Draw(im)
+    x0, y0, x1, y1 = layout_box(w, h)
+    mw = x1 - x0
+    y = y0
+    d.text((x0, y), "Sources", font=font(FONT_XB, 80 if h > w else 72), fill=AMBER)
+    y += 120
+    sf = font(FONT_M, 40 if h > w else 36)
+    shown = 0
+    for s in sources:
+        wl = wrap(d, s, sf, mw - 40)
+        if y + len(wl) * sf.size * 1.3 > y1 - (160 if safety else 70):
+            break
+        d.text((x0, y), "-", font=sf, fill=MINT)
+        for l in wl:
+            d.text((x0 + 36, y), l, font=sf, fill=WHITE)
+            y += int(sf.size * 1.3)
+        y += 12
+        shown += 1
+    note = "Full list in the description." if shown < len(sources) else "Links in the description."
+    d.text((x0, y + 10), note, font=font(FONT_B, sf.size), fill=MINT)
+    y += 80
+    if safety:
+        f, lines = fit_text(d, SAFETY_LINE, FONT_B, 44 if h > w else 40, mw, 3)
+        for l in lines:
+            d.text((x0, y), l, font=f, fill=AMBER)
+            y += int(f.size * 1.3)
+    return im
+
+
+def fit_cover(img, w, h):
+    iw, ih = img.size
+    s = max(w / iw, h / ih)
+    img = img.resize((int(iw * s + 0.5), int(ih * s + 0.5)), Image.LANCZOS)
+    l, t = (img.width - w) // 2, (img.height - h) // 2
+    return img.crop((l, t, l + w, t + h))
+
+
+def draw_thumbnail(bg_img, lines, pillar):
+    w, h = 1280, 720
+    im = fit_cover(bg_img.convert("RGB"), w, h) if bg_img else background(w, h)
+    shade = Image.new("L", (w, 1))
+    for x in range(w):
+        shade.putpixel((x, 0), int(max(0, 235 - 300 * x / w)))
+    shade = shade.resize((w, h))
+    im = Image.composite(Image.new("RGB", (w, h), INK), im, shade)
+    d = ImageDraw.Draw(im)
+    y = 60
+    if pillar:
+        y = tag(d, 60, y, pillar, 30) + 40
+    lines = [str(l) for l in (lines or [])][:2]
+    for i, l in enumerate(lines):
+        if len(l.split()) > 4:
+            raise PipelineError("thumbnail lines must be four words or fewer")
+        f, wl = fit_text(d, l.upper(), FONT_XB, 112, 760, 1)
+        d.text((60, y), wl[0], font=f, fill=AMBER if i == 1 else WHITE, stroke_width=3, stroke_fill=INK)
+        y += int(f.size * 1.1)
+    logo = Image.open(ASSETS / "brand" / "profile_800.png").convert("RGBA").resize((110, 110), Image.LANCZOS)
+    m = Image.new("L", (110, 110), 0)
+    ImageDraw.Draw(m).ellipse([0, 0, 110, 110], fill=255)
+    im.paste(logo, (w - 140, h - 140), m)
+    return im
+
+
+# ---------------------------------------------------------------- FLUX via stable-diffusion.cpp
+
+def seed_for(item, idx, prompt):
+    return int(hashlib.sha256(f"{item}|{idx}|{prompt}".encode()).hexdigest()[:8], 16)
+
+
+class Flux:
+    def __init__(self, d):
+        from pipeline import models
+        self.files = models.ensure()
+        self.d = d
+        self.log = d / "sdcpp.log"
+        self.proc = None
+        self.args = ["--diffusion-model", str(self.files["flux_diffusion"]), "--vae", str(self.files["flux_vae"]),
+                     "--clip_l", str(self.files["clip_l"]), "--t5xxl", str(self.files["t5xxl"]),
+                     "-t", str(os.cpu_count() or 4), "--mmap"]
+
+    def start_server(self):
+        exe = SD_BIN / "sd-server"
+        if not exe.exists():
+            return False
+        out = open(self.log, "ab")
+        self.proc = subprocess.Popen([str(exe), *self.args, "--cfg-scale", "1.0",
+                                      "--listen-ip", "127.0.0.1", "--listen-port", str(PORT)],
+                                     stdout=out, stderr=subprocess.STDOUT)
+        for _ in range(120):
+            if self.proc.poll() is not None:
+                log("sd-server exited early; using sd-cli")
+                return False
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{PORT}/sdapi/v1/progress", timeout=5)
+                return True
+            except Exception:
+                time.sleep(5)
+        self.stop()
+        return False
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(30)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        self.proc = None
+
+    def gen(self, prompt, w, h, seed, out):
+        if self.proc:
+            body = json.dumps({"prompt": prompt, "width": w, "height": h, "steps": 4, "cfg_scale": 1.0,
+                               "seed": seed, "batch_size": 1}).encode()
+            req = urllib.request.Request(f"http://127.0.0.1:{PORT}/sdapi/v1/txt2img", data=body,
+                                         headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=3600) as r:
+                    data = json.loads(r.read())
+                Path(out).write_bytes(base64.b64decode(data["images"][0].split(",")[-1]))
+                return
+            except Exception as e:
+                log(f"sd-server request failed ({type(e).__name__}); using sd-cli")
+                self.stop()
+        exe = SD_BIN / "sd-cli"
+        if not exe.exists():
+            raise PipelineError("stable-diffusion.cpp binary missing")
+        run([str(exe), *self.args, "-p", prompt, "-W", str(w), "-H", str(h), "--steps", "4",
+             "--cfg-scale", "1.0", "--sampling-method", "euler", "-s", str(seed), "-o", str(out)],
+            log_path=self.log, secret_words=[prompt])
+
+
+def placeholder(w, h, idx):
+    im = background(w, h, grid=False)
+    d = ImageDraw.Draw(im)
+    d.rectangle([20, 20, w - 20, h - 20], outline=MINT, width=6)
+    f = font(FONT_XB, int(min(w, h) * 0.08))
+    d.text((60, 60), f"FLUX {idx}", font=f, fill=WHITE)
+    return im
+
+
+# ---------------------------------------------------------------- main
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("item")
+    ap.add_argument("--engine", default=os.environ.get("IMAGE_ENGINE", "flux"), choices=["flux", "placeholder"])
+    a = ap.parse_args()
+    d = item_dir(a.item)
+    s = load_item_script(a.item)
+    cfg = read_json(d / "config.json")
+    tts = read_json(d / "tts.json")
+    fmt = FORMATS[s["format"]]
+    W, H, gw, gh = fmt["w"], fmt["h"], fmt["gen_w"], fmt["gen_h"]
+    out = d / "images"
+    gen = d / "gen"
+    out.mkdir(exist_ok=True)
+    gen.mkdir(exist_ok=True)
+    pillar = s.get("pillar") or ""
+    flux, made, t0 = None, 0, time.time()
+    try:
+        for i, sc in enumerate(s["scenes"], start=1):
+            v = sc["visual"]
+            if v["type"] == "flux":
+                prompt = f"{v['prompt'].strip()}, {STYLE}"
+                key = hashlib.sha256(f"{a.engine}|{gw}x{gh}|{prompt}".encode()).hexdigest()[:16]
+                raw = gen / f"scene_{i:02d}_{key}.png"
+                if not raw.exists():  # reused across retries of this step
+                    if a.engine == "placeholder":
+                        placeholder(gw, gh, i).save(raw)
+                    else:
+                        if flux is None:
+                            flux = Flux(d)
+                            flux.start_server()
+                        ts = time.time()
+                        flux.gen(prompt, gw, gh, seed_for(a.item, i, prompt), raw)
+                        log(f"{a.item}: scene {i} image in {time.time() - ts:.0f}s")
+                    made += 1
+                img = Image.open(raw).convert("RGB")
+                if img.size != (gw, gh):
+                    raise PipelineError(f"scene {i}: image came back at the wrong size")
+                img = fit_cover(img, W, H)
+            else:
+                img = draw_card(W, H, v, pillar)
+            if sc.get("on_screen"):
+                img = draw_label(img, sc["on_screen"])
+            img.save(out / f"scene_{i:02d}.png")
+    finally:
+        if flux:
+            flux.stop()
+    segs, _ = timeline(s, tts)
+    kinds = {g["kind"] for g in segs}
+    if "sting" in kinds:
+        draw_sting(W, H, cfg["channel"]["name"]).save(out / "sting.png")
+    draw_sources(W, H, [str(x) for x in s["sources"]], bool(s.get("safety_line"))).save(out / "sources.png")
+    for g in segs:
+        if not segment_image(d, g).exists():
+            raise PipelineError("an image is missing for a segment")
+    if s["format"] == "long_video":
+        th = s.get("thumbnail") or {}
+        idx = th.get("scene")
+        if not idx:
+            idx = next((i for i, sc in enumerate(s["scenes"], 1) if sc["visual"]["type"] == "flux"), None)
+        bg = None
+        if idx:
+            raws = sorted(gen.glob(f"scene_{int(idx):02d}_*.png"))
+            bg = Image.open(raws[-1]) if raws else None
+        thumb = draw_thumbnail(bg, th.get("text") or [], pillar)
+        thumb.save(d / "thumbnail.jpg", quality=90)
+        if (d / "thumbnail.jpg").stat().st_size > 2_000_000:
+            thumb.save(d / "thumbnail.jpg", quality=75)
+    log(f"{a.item}: images done, generated={made}, engine={a.engine}, {time.time() - t0:.0f}s")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except PipelineError as e:
+        print("images failed:", e)
+        sys.exit(1)

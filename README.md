@@ -1,1 +1,43 @@
-# resident-machines-pipeline
+# Resident Machines pipeline
+
+Renders approved scripts into videos and publishes approved videos, for free, on GitHub Actions.
+Everything here follows the Autonomous Media CEO manual (Sections 4, 6, 7, 9, 10, 11).
+
+## Workflows
+- `render.yml` (run by hand): fetch script, Kokoro-82M voice, captions, FLUX.1-schnell images and brand
+  cards, cleared music, FFmpeg assembly, QC, preview to `Drive/.../previews/<ID>/`, calendar `RENDERED`.
+  Test mode renders `examples/TEST-*.md` to Drive only.
+- `publish.yml` (cron 10:30, 15:15, 16:15 UTC; manual runs are dry runs): posts `APPROVED` rows once.
+
+## Pipeline scripts (`pipeline/`)
+| Script | Does |
+|---|---|
+| guard.py | kill switch, COMPLIANCE_PASS / APPROVED checks, adds missing calendar columns |
+| fetch_item.py | copies the script from Drive (or examples/ for TEST- ids) |
+| tts.py | Kokoro-82M voice per scene with word timings |
+| captions.py | ASS (burned, current word amber) and SRT captions |
+| models.py + models.lock | downloads the open image model files, checks sha256 once pinned |
+| images.py | FLUX.1-schnell 4-bit through stable-diffusion.cpp, Pillow brand cards, sting, source card, thumbnail |
+| music.py | picks a track listed in sources.csv; Facebook/Instagram only get music cleared off YouTube |
+| assemble.py | FFmpeg: Ken Burns, burned captions, ducked music, two-pass -14 LUFS, H.264/AAC |
+| qc.py | format, length, loudness and true-peak checks |
+| metadata.py | builds the exact title, description and captions saved as metadata.json |
+| upload_preview.py | Drive preview folder + calendar RENDERED |
+| publish.py | YouTube (private + publishAt), Facebook Reels (scheduled), Instagram Reels (at the slot) |
+| meta_token_health.py | Page token validity, expiry and permissions |
+| mark_failed.py | FAILED status with the failed step; interrupted uploads never retry |
+| cleanup_release_assets.py | deletes temporary ig-tmp-* releases |
+
+## Secrets (GitHub Secrets only; never in files, logs, chat or Drive)
+YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN, META_PAGE_TOKEN, FB_PAGE_ID, IG_USER_ID,
+GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REFRESH_TOKEN, optional HF_TOKEN.
+Variables: PIPELINE_STATUS, CALENDAR_SHEET_ID, CONFIG_FILE_ID, DRIVE_ROOT_ID.
+
+## Public-repo rules
+- Logs show IDs, steps and numbers only. Never add `print()` of script text, prompts or tokens.
+- No media is ever committed or uploaded as an Actions artifact; previews live in Drive.
+- Actions are pinned to commit SHAs. Settings > Actions: require approval for all outside collaborators.
+- Kill switch: set the variable PIPELINE_STATUS to PAUSED, or pipeline_status in config.yaml.
+
+## Offline checks
+`python -m unittest discover -s tests` (no network): approval, kill switch and never-post-twice logic.
