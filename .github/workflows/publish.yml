@@ -1,23 +1,21 @@
-# publish.yml - DRAFT for the new public media repo (Phase 0, not yet live)
-# Publishes ONLY calendar rows marked APPROVED at Gate 3, once each, to YouTube,
-# Facebook Reels and Instagram Reels. Manual Sections 7, 10 and 11E.
+# publish.yml - publishes ONLY calendar rows APPROVED at Gate 3, once each, to YouTube,
+# Facebook Reels and Instagram Reels (manual Sections 4, 7, 9, 10 and 11E).
 #
-# Safety rules enforced here:
-#  - Kill switch: Actions variable PIPELINE_STATUS and config.yaml pipeline_status are both checked
-#    before the run and again before every single post.
-#  - Only rows with status APPROVED and a Gate 3 time later than the row's last change.
-#  - Never posts twice: a platform is skipped if a post ID is already recorded for it, and each
-#    post ID is written back immediately after that platform succeeds.
-#  - Never retries a publish by itself: any error marks that platform FAILED and stops the row.
-#  - Free-Tier Guard stop lines (Section 10.3) are checked before posting.
+#  - Kill switch: Actions variable PIPELINE_STATUS and config.yaml pipeline_status, checked before
+#    the run and again before every single post.
+#  - Only rows with status APPROVED and a Gate 3 time later than the row's last change, whose
+#    script and preview files have not changed since Gate 3.
+#  - Never posts twice: a platform is marked UPLOADING before its upload and its post ID is written
+#    the moment it exists. A failure marks it FAILED; nothing retries a publish by itself.
+#  - Manual runs are dry runs unless dry_run is switched off.
 
 name: publish
 
 on:
   schedule:
-    # GitHub cron is UTC and can start late, so the run goes out early and YouTube /
-    # Facebook use their own scheduled-publish times for the exact slot.
-    - cron: "30 10 * * *"     # 10:30 UTC daily: schedule the 12 PM ET Short and the 3 PM ET long video (Wed/Sat)
+    - cron: "30 10 * * *"   # schedules the day's YouTube and Facebook posts for their slots
+    - cron: "15 15 * * *"   # Instagram for a 12:00 New York slot in summer (EDT)
+    - cron: "15 16 * * *"   # Instagram for a 12:00 New York slot in winter (EST)
   workflow_dispatch:
     inputs:
       dry_run:
@@ -26,78 +24,74 @@ on:
         default: true
 
 permissions:
-  contents: write            # only to create and delete the temporary Release asset Instagram needs
+  contents: write            # only for the temporary release asset Instagram may need
 
 concurrency:
   group: publish
-  cancel-in-progress: false  # two publish runs can never overlap
+  cancel-in-progress: false  # two publish runs never overlap
+
+env:
+  PYTHONUNBUFFERED: "1"
 
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     if: ${{ vars.PIPELINE_STATUS != 'PAUSED' }}
+    env:
+      WORK_DIR: ${{ github.workspace }}/work
+      GOOGLE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+      GOOGLE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+      CALENDAR_SHEET_ID: ${{ vars.CALENDAR_SHEET_ID }}
+      CONFIG_FILE_ID: ${{ vars.CONFIG_FILE_ID }}
+      DRIVE_ROOT_ID: ${{ vars.DRIVE_ROOT_ID }}
+      PIPELINE_STATUS_VAR: ${{ vars.PIPELINE_STATUS }}
     steps:
-      - uses: actions/checkout@v4          # pin to a full commit SHA before going live
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
           cache: pip
-      - run: pip install -r requirements-guard.txt -r requirements-publish.txt
+          cache-dependency-path: |
+            requirements-guard.txt
+            requirements-publish.txt
+      - run: pip install -q -r requirements-guard.txt -r requirements-publish.txt
 
-      - name: Guard - kill switch, APPROVED rows due in the next 24 h, no existing post IDs, quota stop lines
+      - name: Guard - kill switch and APPROVED rows due in the next 24 hours
         id: due
-        env:
-          GOOGLE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
-          GOOGLE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
-          CALENDAR_SHEET_ID: ${{ vars.CALENDAR_SHEET_ID }}
-          CONFIG_FILE_ID: ${{ vars.CONFIG_FILE_ID }}
-          PIPELINE_STATUS_VAR: ${{ vars.PIPELINE_STATUS }}
         run: python -m pipeline.guard publish --github-output "$GITHUB_OUTPUT"
 
-      - name: Meta token health (opens a Duet task 7 days before expiry; never refreshes silently)
+      - name: Meta token health
         if: ${{ steps.due.outputs.count != '0' }}
         env:
           META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
         run: python -m pipeline.meta_token_health
 
-      - name: Publish due rows (one row at a time, one platform at a time)
+      - name: Publish due rows (one row and one platform at a time)
         if: ${{ steps.due.outputs.count != '0' }}
         env:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
-          GOOGLE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
-          GOOGLE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
-          CALENDAR_SHEET_ID: ${{ vars.CALENDAR_SHEET_ID }}
-          CONFIG_FILE_ID: ${{ vars.CONFIG_FILE_ID }}
-          PIPELINE_STATUS_VAR: ${{ vars.PIPELINE_STATUS }}
+          ROWS: ${{ steps.due.outputs.rows }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
-          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
-          IG_USER_ID: ${{ secrets.IG_USER_ID }}
-          GH_TOKEN: ${{ github.token }}   # only for the temporary Release asset
-        # pipeline.publish re-checks the kill switch and the row before EACH post, sets on YouTube:
-        # privacyStatus=private + publishAt=<slot>, selfDeclaredMadeForKids=<config>,
-        # containsSyntheticMedia=<compliance value>, categoryId=27 (Education), defaultLanguage=en, defaultAudioLanguage=en;
-        # Facebook Reels: upload session -> finish with scheduled_publish_time=<slot>;
-        # Instagram: checks content_publishing_limit, publishes from a temporary Release asset
-        # at the slot, then deletes the asset. Writes each post ID back before moving on.
-        run: python -m pipeline.publish --rows '${{ steps.due.outputs.rows }}'
+          GH_TOKEN: ${{ github.token }}
+        run: python -m pipeline.publish
 
-      - name: On failure, mark the platform FAILED and open a Duet task (no automatic retry)
-        if: failure()
-        env:
-          GOOGLE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
-          GOOGLE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
-          CALENDAR_SHEET_ID: ${{ vars.CALENDAR_SHEET_ID }}
-        run: python -m pipeline.mark_failed --workflow publish --run-id "${{ github.run_id }}"
+      - name: Mark any interrupted upload FAILED (no automatic retry)
+        if: failure() || cancelled()
+        run: python -m pipeline.mark_failed publish
 
-      - name: Clean up any leftover Release assets
+      - name: Remove temporary release assets
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -m pipeline.cleanup_release_assets
+
+      - name: Wipe local media
+        if: always()
+        run: rm -rf "$WORK_DIR"
