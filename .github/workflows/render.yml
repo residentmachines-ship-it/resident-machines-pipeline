@@ -157,7 +157,7 @@ jobs:
         run: python -m pipeline.mark_failed render "$ITEM"
       - name: Wipe local media
         if: always()
-        run: rm -rf "$WORK_DIR" /mnt/flux-models
+        run: sudo rm -rf "$WORK_DIR" /mnt/flux-models
 
 
 
