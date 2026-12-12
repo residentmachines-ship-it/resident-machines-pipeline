@@ -119,14 +119,16 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: sdcpp-bin
-          key: sdcpp-${{ env.SD_COMMIT }}-${{ runner.os }}
+          key: sdcpp-${{ env.SD_COMMIT }}-${{ runner.os }}-portable-avx2
+      # Portable build (AVX2, no -march=native): GitHub gives different CPUs on each run, and a build
+      # tuned to one CPU crashes on another ("sd-cli exit -4", illegal instruction).
       - name: Build stable-diffusion.cpp (MIT) at the pinned commit
         if: steps.sdcache.outputs.cache-hit != 'true'
         run: |
           git clone --quiet --depth 1 --branch "$SD_TAG" --recurse-submodules --shallow-submodules \
             https://github.com/leejet/stable-diffusion.cpp /tmp/sdcpp
           test "$(git -C /tmp/sdcpp rev-parse HEAD)" = "$SD_COMMIT" || { echo "tag moved; refusing"; exit 1; }
-          cmake -S /tmp/sdcpp -B /tmp/sdcpp/build -DCMAKE_BUILD_TYPE=Release -DSD_OPENSSL=OFF -DSD_WEBP=OFF -DSD_WEBM=OFF > /dev/null
+          cmake -S /tmp/sdcpp -B /tmp/sdcpp/build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DSD_OPENSSL=OFF -DSD_WEBP=OFF -DSD_WEBM=OFF > /dev/null
           cmake --build /tmp/sdcpp/build -j4 --target sd-cli sd-server > /dev/null
           mkdir -p sdcpp-bin && cp /tmp/sdcpp/build/bin/sd-cli /tmp/sdcpp/build/bin/sd-server sdcpp-bin/
       - name: Cache Kokoro voice model
