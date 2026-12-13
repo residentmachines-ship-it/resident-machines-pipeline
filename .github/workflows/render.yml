@@ -78,7 +78,7 @@ jobs:
     timeout-minutes: 330              # GitHub's limit per job is 6 h
     strategy:
       fail-fast: false
-      max-parallel: 1                 # one render at a time: the image model needs most of the RAM
+      max-parallel: 3                 # each render gets its own runner (own 16 GB RAM), so 3 run side by side
       matrix:
         item: ${{ fromJSON(needs.guard.outputs.items) }}
     env:
@@ -95,6 +95,8 @@ jobs:
       DRIVE_ROOT_ID: ${{ vars.DRIVE_ROOT_ID }}
       PIPELINE_STATUS_VAR: ${{ vars.PIPELINE_STATUS }}
     steps:
+      - name: Note the job start time (images.py stops starting pictures before the job limit)
+        run: echo "JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
