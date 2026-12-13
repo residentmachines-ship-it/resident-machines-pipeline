@@ -6,7 +6,8 @@ Outputs in work/ITEM/out/:
                 loudness -14 LUFS integrated, true peak -1.5 dBTP, +faststart.
   meta.mp4      only when Facebook/Instagram need a different mix (track not cleared off YouTube):
                 same picture, voice-only audio.
-Picture: slow Ken Burns move on FLUX scenes, still cards, burned captions (current word in amber),
+Picture: slow Ken Burns move on FLUX scenes, still cards, animated labels/arrows/flow on cutaway and
+diagram scenes (motion.py, drawn frame by frame with Pillow and piped to FFmpeg), burned captions (current word in amber),
 0.3 s fade in/out. Music is looped to length, faded, and ducked under the voice with a sidechain
 compressor before the two-pass loudness step.
 Nothing from the script is printed; FFmpeg output goes to work/ITEM/ffmpeg.log.
@@ -20,6 +21,9 @@ import sys
 import numpy as np
 import soundfile as sf
 
+from PIL import Image
+
+from pipeline import motion
 from pipeline.common import (FONTS, FORMATS, PipelineError, item_dir, load_item_script, log, read_json, run,
                              segment_image, timeline, write_json)
 
@@ -123,9 +127,16 @@ def main():
     for i, g in enumerate(segs):
         f0, f1 = round(g["start"] * FPS), round((g["start"] + g["duration"]) * FPS)
         n = f1 - f0
-        flux = g["kind"] == "scene" and s["scenes"][g["index"] - 1]["visual"]["type"] == "flux"
+        sc = s["scenes"][g["index"] - 1] if g["kind"] == "scene" else None
+        flux = bool(sc) and sc["visual"]["type"] == "flux"
         out = d / "segments" / f"seg_{i:03d}.mp4"
-        segment_video(d, g, n, i, W, H, flux, out)
+        if sc and motion.has_motion(sc):
+            plate = Image.open(d / "images" / f"scene_{g['index']:02d}_plate.png")
+            words = [dict(w, start=w["start"] - g["start"]) for w in g["words"]]
+            motion.Scene(plate, sc, words, n / FPS, W, H, i).render(
+                n, out, d / "ffmpeg.log", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p")
+        else:
+            segment_video(d, g, n, i, W, H, flux, out)
         lst.append(f"file '{out.name}'")
     (d / "segments" / "list.txt").write_text("\n".join(lst) + "\n")
     n_total = round(total * FPS)

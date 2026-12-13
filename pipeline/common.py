@@ -159,12 +159,14 @@ def validate_script(s):
         raise PipelineError("title over 100 characters (YouTube limit)")
     for i, sc in enumerate(s["scenes"]):
         v = sc.get("visual") or {}
-        if v.get("type") not in ("flux", "card"):
-            raise PipelineError(f"scene {i+1}: visual.type must be flux or card")
+        if v.get("type") not in ("flux", "card", "diagram"):
+            raise PipelineError(f"scene {i+1}: visual.type must be flux, card or diagram")
         if v["type"] == "flux" and not v.get("prompt"):
             raise PipelineError(f"scene {i+1}: flux visual needs a prompt")
         if v["type"] == "card" and not (v.get("title") or v.get("big")):
             raise PipelineError(f"scene {i+1}: card visual needs a title or big text")
+        from pipeline import motion  # cutaway style: labels, arrows, flow, diagrams
+        motion.validate_scene(sc, i + 1, s["format"])
     if not any((sc.get("narration") or "").strip() for sc in s["scenes"]):
         raise PipelineError("script has no narration")
 

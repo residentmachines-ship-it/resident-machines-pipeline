@@ -24,8 +24,24 @@ sting_after_scene: 1           # long videos: the 2-second sting plays after thi
 burn_captions: true
 scenes:
   - narration: "Spoken text for this scene."
-    visual: {type: flux, prompt: "cutaway of ..."}        # FLUX image; style words are added for you
+    visual: {type: flux, style: cutaway, prompt: "a tall two-door refrigerator with the back wall cut away"}
+                                                          # FLUX image; prompt = the subject, style adds the look
+                                                          # styles: cutaway (default), isometric, exploded, closeup
     on_screen: "Short label"                              # optional text box in the safe zone
+    labels:                                               # optional animated callouts (4 per Short, 6 per long video)
+      - {text: "Evaporator coils", cue: "thin coils", point: [0.56, 0.36]}
+    arrows:                                               # optional, drawn on when the cue is spoken
+      - {from: [0.66, 0.60], to: [0.66, 0.38], color: amber, bend: 0.2, cue: "hotter"}
+    flow:                                                 # optional moving dots along a path (heat, air, water)
+      - {path: [[0.40, 0.56], [0.50, 0.46], [0.56, 0.38]], color: amber, cue: "soaks up heat"}
+  - narration: "..."
+    visual:                                               # schematic drawn in code: exact, no AI picture
+      type: diagram
+      parts:                                              # 2 to 6, names 18 characters or fewer
+        - {name: "Evaporator", at: [0.30, 0.32], cold: true}      # cold: mint edge, hot: amber edge
+        - {name: "Valve", at: [0.30, 0.58], shape: circle}        # shape: box (default) or circle
+      links:                                              # pipes with moving dots, from -> to
+        - {from: "Valve", to: "Evaporator", color: mint, cue: "turns cold"}   # optional via: [[x, y]] bends
   - narration: "..."
     visual: {type: card, title: "Card title", lines: ["Up to four", "short lines"]}
   - narration: "..."
@@ -37,6 +53,22 @@ sources:
 ---
 ```
 
-Rules the pipeline checks: required fields, title length, visual types, card text fitting the safe
+Cutaway style (labels, arrows, flow, diagrams):
+- Points are [x, y] fractions of the frame: [0, 0] top left, [1, 1] bottom right, measured on the picture
+  as it first appears. The slow camera move is applied to the points, so labels stay on their part.
+- `cue` is a word or phrase from the same scene's narration; the element appears when the voice says it.
+  `at: 1.5` (seconds from the start of the scene) works too. With neither, elements come in one by one.
+- A label with `point` gets a dot and a leader line; without `point` it joins a list under the heading.
+  `side: left|right` forces where the box sits. Label text is 32 characters or fewer.
+- Colours: amber = heat or hot, mint = cold or the refrigerant/air path, white = neutral.
+- Label boxes stay inside the safe zone and above the captions; keep the part you point at in the
+  middle 80% of the frame. Labels, arrows and flow go on flux and diagram scenes, not on cards.
+- FLUX pictures can't be predicted, so points on them are first guesses. After the first render, open
+  label_check.jpg in the preview folder: it shows each picture with a 10% grid and every point (L1, A1).
+  Fix the numbers in the script and render again; the same id and prompt give the same picture.
+  When the part can't be pointed at reliably, use a label without a point, or a diagram scene.
+
+Rules the pipeline checks: required fields, title length, visual types, label/arrow/flow limits, cue words
+spoken in the scene, points between 0 and 1, diagram parts in the safe zone, card text fitting the safe
 zone, at least one narrated scene, Short length (60 s or less with music on YouTube, 90 s or less on
 Reels), loudness -14 LUFS, true peak below -1 dBTP. No photo-real people in prompts (brand rule).

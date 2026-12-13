@@ -7,8 +7,13 @@ Makes one full-size PNG per on-screen segment (see common.timeline):
 Scene visuals (SCRIPT_FORMAT.md):
   flux  FLUX.1-schnell (Apache 2.0), quantised, run by stable-diffusion.cpp on CPU.
         The model is loaded once in sd-server; sd-cli is the fallback.
-  card  brand card drawn with Pillow (title, up to 4 lines, or a big number).
+        visual.style picks the look (cutaway, isometric, exploded, closeup); see PROMPTS_CUTAWAY.md.
+  card     brand card drawn with Pillow (title, up to 4 lines, or a big number).
+  diagram  schematic drawn in code (parts and pipes), exact by construction (motion.py).
 `on_screen` text is drawn on top with Pillow, inside the safe zone.
+Scenes with labels, arrows, flow or a diagram also get images/scene_NN_plate.png (the picture
+without on_screen text): assemble.py animates the overlays on it. work/ITEM/label_check.jpg shows
+those pictures with a 10% grid so Gate 3 can check where every label points.
 --engine placeholder draws a labelled grey frame instead of calling FLUX (local tests only).
 Prompts are never printed; sd.cpp output goes to work/ITEM/sdcpp.log.
 """
@@ -17,6 +22,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -26,12 +32,32 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+from pipeline import motion
 from pipeline.common import (AMBER, ASSETS, FONT_B, FONT_M, FONT_XB, FORMATS, GRID, INK, MINT, SAFETY_LINE,
                              SLATE, WHITE, PipelineError, item_dir, load_item_script, log, read_json, run,
                              segment_image, timeline)
 
-STYLE = ("clean technical cutaway illustration, precise and accurate, soft studio lighting, "
-         "deep navy background with warm amber and mint accents, no text, no letters, no logos, no faces")
+# Prompt templates (PROMPTS_CUTAWAY.md). The script's prompt is the subject; the template adds the look.
+# Every template asks for one object, centred, with empty space around it, so labels have room.
+_TAIL = ("one object centered with clear empty space around it, plain deep navy blueprint background "
+         "with a faint grid, warm amber and mint accent glow, crisp simple shapes, unlabeled, "
+         "no text, no letters, no numbers, no logos, no people, no hands, no faces")
+STYLES = {
+    "cutaway": ("technical cutaway illustration of {subject}, cross-section with the casing cut open to show "
+                "the parts inside, clean white line art with soft flat shading, three-quarter view, " + _TAIL),
+    "isometric": ("isometric 3D illustration of {subject}, matte clay-like flat shading, simple geometric "
+                  "forms, part of the casing removed to show the inside, " + _TAIL),
+    "exploded": ("exploded view technical illustration of {subject}, parts separated along one axis and "
+                 "evenly spaced, clean white line art with soft flat shading, " + _TAIL),
+    "closeup": ("close-up cutaway illustration of {subject}, one part filling the middle of the frame, "
+                "clean white line art with soft flat shading, shallow depth, " + _TAIL),
+}
+
+
+def flux_prompt(v):
+    subject = re.sub(r"^\s*(a\s+)?(technical\s+)?cutaway( illustration)?\s+(of|showing)\s+", "",
+                     v["prompt"].strip(), flags=re.I).rstrip(" .,")
+    return STYLES[v.get("style", "cutaway")].format(subject=subject)
 PORT = 7861
 SD_BIN = Path(os.environ.get("SD_BIN_DIR", Path.home() / "sdcpp-bin"))
 
@@ -339,11 +365,12 @@ def main():
     gen.mkdir(exist_ok=True)
     pillar = s.get("pillar") or ""
     flux, made, t0 = None, 0, time.time()
+    plates = []
     try:
         for i, sc in enumerate(s["scenes"], start=1):
             v = sc["visual"]
             if v["type"] == "flux":
-                prompt = f"{v['prompt'].strip()}, {STYLE}"
+                prompt = flux_prompt(v)
                 key = hashlib.sha256(f"{a.engine}|{gw}x{gh}|{prompt}".encode()).hexdigest()[:16]
                 raw = gen / f"scene_{i:02d}_{key}.png"
                 if not raw.exists():  # reused across retries of this step
@@ -361,14 +388,25 @@ def main():
                 if img.size != (gw, gh):
                     raise PipelineError(f"scene {i}: image came back at the wrong size")
                 img = fit_cover(img, W, H)
+            elif v["type"] == "diagram":
+                img = motion.draw_diagram(W, H, v, background)
             else:
                 img = draw_card(W, H, v, pillar)
+            if motion.has_motion(sc):
+                img.save(out / f"scene_{i:02d}_plate.png")  # assemble.py animates labels on this
+                if any(sc.get(k) for k in ("labels", "arrows")):
+                    plates.append((i, img.copy(), sc))
             if sc.get("on_screen"):
                 img = draw_label(img, sc["on_screen"])
             img.save(out / f"scene_{i:02d}.png")
     finally:
         if flux:
             flux.stop()
+    check = d / "label_check.jpg"
+    if check.exists():
+        check.unlink()
+    if motion.label_check(plates, W, H, check):
+        log(f"{a.item}: label check sheet written ({len(plates)} scenes)")
     segs, _ = timeline(s, tts)
     kinds = {g["kind"] for g in segs}
     if "sting" in kinds:
