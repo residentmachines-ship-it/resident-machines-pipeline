@@ -86,10 +86,19 @@ class PictureStore:
     def keep(self, raw):
         if not self.folder or raw.name in self.have:
             return
-        try:
-            self.have[raw.name] = self.drive.upload(raw, self.folder, mime="image/png")
-        except Exception as e:
-            log("render cache upload failed:", type(e).__name__)
+        for attempt in range(1, 4):
+            try:
+                self.have[raw.name] = self.drive.upload(raw, self.folder, mime="image/png")
+                return
+            except Exception as e:
+                # a picture takes ~30 min, so the Drive connection is often stale by the time it is
+                # saved (BrokenPipeError, SSLError): open a fresh connection and try again
+                log(f"render cache upload failed ({type(e).__name__}), attempt {attempt}")
+                time.sleep(5 * attempt)
+                try:
+                    self.drive = Drive()
+                except Exception:
+                    pass
 
 
 def time_for_another(last_secs, now=None):

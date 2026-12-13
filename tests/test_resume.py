@@ -65,5 +65,23 @@ class RetryTests(unittest.TestCase):
         self.assertNotIn("attempt=1 failed", r.stdout)
 
 
+class StoreUploadTests(unittest.TestCase):
+    def test_stale_connection_is_reopened(self):
+        calls = []
+
+        class Flaky:
+            def upload(self, path, parent, mime=None):
+                calls.append(1)
+                if len(calls) == 1:
+                    raise BrokenPipeError()
+                return "ID"
+
+        store = images.PictureStore.__new__(images.PictureStore)
+        store.drive, store.folder, store.have = Flaky(), "f", {}
+        with mock.patch.object(images, "Drive", return_value=Flaky()), mock.patch.object(images.time, "sleep"):
+            store.keep(Path("scene_01_x.png"))
+        self.assertEqual(store.have.get("scene_01_x.png"), "ID")
+
+
 if __name__ == "__main__":
     unittest.main()

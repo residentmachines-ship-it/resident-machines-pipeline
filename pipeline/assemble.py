@@ -30,6 +30,10 @@ from pipeline.common import (FONTS, FORMATS, PipelineError, item_dir, load_item_
 FPS = 30
 SR = 48000
 LUFS, TP, LRA = -14.0, -1.5, 11.0
+# AAC encoding can push peaks up by a dB or more on music with sharp hits, so the mix also goes through
+# a 4x oversampled peak limiter (no make-up gain) and the encoded file is measured; if it still peaks
+# above PEAK_GOAL the limiter ceiling is lowered and the audio encoded again (qc.py fails above -1.0).
+LIMIT_START, PEAK_GOAL, LIMIT_TRIES = -2.5, -1.2, 4
 ZOOM = 0.06
 
 
@@ -104,6 +108,18 @@ def loudnorm(d, src, out):
     ff(["-i", str(src), "-af", af, "-c:a", "pcm_s16le", "-ar", str(SR), str(out)], d)
 
 
+def limit(d, src, out, ceiling_db):
+    lin = max(0.0625, min(1.0, 10 ** (ceiling_db / 20)))
+    af = (f"aresample=192000,alimiter=limit={lin:.4f}:level=0:attack=1:release=60:asc=1,"
+          f"aresample={SR}")
+    ff(["-i", str(src), "-af", af, "-c:a", "pcm_s16le", "-ar", str(SR), str(out)], d)
+
+
+def true_peak(path):
+    from pipeline.qc import loudness
+    return loudness(path)[1]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("item")
@@ -161,9 +177,18 @@ def main():
         mix(d, voice, d / music_rel if music_rel else None, T, raw)
         loudnorm(d, raw, norm)
         out = d / "out" / f"{name}.mp4"
-        ff(["-i", str(picture), "-i", str(norm), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
-            "-c:a", "aac", "-b:a", "192k", "-ar", str(SR), "-ac", "2", "-movflags", "+faststart",
-            "-shortest", str(out)], d)
+        lim = d / "audio" / f"{name}_lim.wav"
+        ceiling = LIMIT_START
+        for attempt in range(1, LIMIT_TRIES + 1):
+            limit(d, norm, lim, ceiling)
+            ff(["-i", str(picture), "-i", str(lim), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
+                "-c:a", "aac", "-b:a", "192k", "-ar", str(SR), "-ac", "2", "-movflags", "+faststart",
+                "-shortest", str(out)], d)
+            tp = true_peak(out)
+            if tp <= PEAK_GOAL:
+                break
+            log(f"{a.item}: {name} peak {tp} dBTP after encoding, limiter {ceiling} dB, trying lower")
+            ceiling -= (tp - PEAK_GOAL) + 0.3
         return out
 
     files = {"youtube": build((music["youtube"] or {}).get("file"), "youtube").name}
