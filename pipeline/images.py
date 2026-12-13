@@ -15,6 +15,12 @@ Scenes with labels, arrows, flow or a diagram also get images/scene_NN_plate.png
 without on_screen text): assemble.py animates the overlays on it. work/ITEM/label_check.jpg shows
 those pictures with a 10% grid so Gate 3 can check where every label points.
 --engine placeholder draws a labelled grey frame instead of calling FLUX (local tests only).
+Each finished FLUX picture is also kept in Drive, MediaCEO/<channel>/render_cache/<ITEM>/, which only
+the channel account can see. A later run downloads them instead of drawing them again.
+Time limit: when JOB_STARTED is set (render.yml), no new picture is started once the next one would
+end past PICTURE_STOP_MIN minutes after the job began (default 250, leaving time to finish the video
+inside the 330-minute job limit). The step then stops with exit code 3: the pictures made so far are
+safe in Drive, the calendar row stays COMPLIANCE_PASS, and running render again for the id carries on.
 Prompts are never printed; sd.cpp output goes to work/ITEM/sdcpp.log.
 """
 import argparse
@@ -34,8 +40,66 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from pipeline import motion
 from pipeline.common import (AMBER, ASSETS, FONT_B, FONT_M, FONT_XB, FORMATS, GRID, INK, MINT, SAFETY_LINE,
-                             SLATE, WHITE, PipelineError, item_dir, load_item_script, log, read_json, run,
-                             segment_image, timeline)
+                             SLATE, WHITE, Drive, PipelineError, is_test, item_dir, load_item_script, log,
+                             read_json, run, segment_image, timeline, write_json)
+
+PAUSED_EXIT = 3  # retry.sh does not retry this code; mark_failed.py keeps the row at COMPLIANCE_PASS
+
+
+class PicturesPaused(Exception):
+    pass
+
+
+class PictureStore:
+    """Finished FLUX pictures kept in the channel's own Drive so a long render can stop and carry on."""
+
+    def __init__(self, item, cfg):
+        self.drive, self.folder, self.have = None, None, {}
+        if is_test(item) or os.environ.get("LOCAL_CONFIG") or not os.environ.get("DRIVE_ROOT_ID"):
+            return
+        try:
+            drive = Drive()
+            base = drive.ensure_folder(drive.channel_folder(cfg), "render_cache")
+            self.folder = drive.ensure_folder(base, item)
+            self.have = {f["name"]: f["id"] for f in drive.children(self.folder)}
+            self.drive = drive
+            log(f"{item}: {len(self.have)} picture(s) already in the Drive render cache")
+        except Exception as e:  # the cache only saves time; the render goes on without it
+            log("render cache not available:", type(e).__name__)
+            self.folder = None
+
+    def fetch(self, raw):
+        fid = self.have.get(raw.name)
+        if not (self.folder and fid):
+            return False
+        part = raw.with_suffix(".part")
+        try:
+            self.drive.download(fid, part)
+            Image.open(part).verify()
+            part.rename(raw)
+            return True
+        except Exception as e:
+            log("render cache download failed:", type(e).__name__)
+            part.unlink(missing_ok=True)
+            return False
+
+    def keep(self, raw):
+        if not self.folder or raw.name in self.have:
+            return
+        try:
+            self.have[raw.name] = self.drive.upload(raw, self.folder, mime="image/png")
+        except Exception as e:
+            log("render cache upload failed:", type(e).__name__)
+
+
+def time_for_another(last_secs, now=None):
+    """True if one more picture still ends before PICTURE_STOP_MIN minutes after JOB_STARTED."""
+    start = os.environ.get("JOB_STARTED", "").strip()
+    if not start:
+        return True
+    stop = float(os.environ.get("PICTURE_STOP_MIN", "250")) * 60
+    guess = last_secs * 1.15 if last_secs else 30 * 60
+    return (now or time.time()) - float(start) + guess < stop
 
 # Prompt templates (PROMPTS_CUTAWAY.md). The script's prompt is the subject; the template adds the look.
 # Every template asks for one object, centred, with empty space around it, so labels have room.
@@ -368,6 +432,10 @@ def main():
     pillar = s.get("pillar") or ""
     flux, made, t0 = None, 0, time.time()
     plates = []
+    store = PictureStore(a.item, cfg) if a.engine == "flux" else None
+    flux_total = sum(1 for sc in s["scenes"] if sc["visual"]["type"] == "flux")
+    flux_ready, last_secs = 0, 0.0
+    (d / ".partial").unlink(missing_ok=True)
     try:
         for i, sc in enumerate(s["scenes"], start=1):
             v = sc["visual"]
@@ -375,17 +443,26 @@ def main():
                 prompt = flux_prompt(v)
                 key = hashlib.sha256(f"{a.engine}|{gw}x{gh}|{prompt}".encode()).hexdigest()[:16]
                 raw = gen / f"scene_{i:02d}_{key}.png"
+                if not raw.exists() and store:  # made in an earlier run
+                    store.fetch(raw)
                 if not raw.exists():  # reused across retries of this step
                     if a.engine == "placeholder":
                         placeholder(gw, gh, i).save(raw)
                     else:
+                        if not time_for_another(last_secs):
+                            write_json(d / ".partial", {"done": flux_ready, "total": flux_total})
+                            raise PicturesPaused(f"pictures {flux_ready} of {flux_total} saved")
                         if flux is None:
                             flux = Flux(d)
                             flux.start_server()
                         ts = time.time()
                         flux.gen(prompt, gw, gh, seed_for(a.item, i, prompt), raw)
-                        log(f"{a.item}: scene {i} image in {time.time() - ts:.0f}s")
+                        last_secs = time.time() - ts
+                        log(f"{a.item}: scene {i} image in {last_secs:.0f}s")
+                        if store:
+                            store.keep(raw)
                     made += 1
+                flux_ready += 1
                 img = Image.open(raw).convert("RGB")
                 if img.size != (gw, gh):
                     raise PipelineError(f"scene {i}: image came back at the wrong size")
@@ -436,6 +513,9 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except PicturesPaused as e:
+        print(f"images paused: {e}; run render again for this id to carry on")
+        sys.exit(PAUSED_EXIT)
     except PipelineError as e:
         print("images failed:", e)
         sys.exit(1)

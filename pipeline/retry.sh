@@ -7,7 +7,10 @@ if [ -n "${ITEM:-}" ]; then
   mkdir -p "${WORK_DIR:-work}/$ITEM" && echo "$step" > "${WORK_DIR:-work}/$ITEM/.last_step"
 fi
 for attempt in 1 2 3; do
-  "$@" && exit 0
+  "$@"; rc=$?
+  [ "$rc" -eq 0 ] && exit 0
+  # exit 3 = paused on purpose (images.py time limit): retrying would only hit the same limit
+  if [ "$rc" -eq 3 ]; then echo "step=$step paused (work so far is saved)"; exit 3; fi
   echo "step=$step attempt=$attempt failed"
   [ "$attempt" -lt 3 ] && sleep $((attempt * 60))
 done

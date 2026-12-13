@@ -1,6 +1,8 @@
 """mark_failed.py render ITEM | publish  - runs only when an earlier step failed.
 
 render:  a real item still at COMPLIANCE_PASS becomes FAILED with the failed step and run ID.
+         Exception: if images.py paused at its time limit (work/ITEM/.partial), the row stays
+         COMPLIANCE_PASS and fail_reason says how many pictures are saved; render again to carry on.
          Test items are only logged.
 publish: any platform left at UPLOADING becomes FAILED. A FAILED platform is never retried
          automatically: a human checks the platform first, so nothing is ever posted twice.
@@ -10,7 +12,7 @@ import os
 import sys
 
 from pipeline.common import (PLATFORM_KEYS, WORK, Calendar, PipelineError, check_id, is_test, iso, log,
-                             now_utc)
+                             now_utc, read_json)
 
 
 def last_step(item):
@@ -26,6 +28,18 @@ def main():
     if mode == "render":
         item = check_id(sys.argv[2] if len(sys.argv) > 2 else os.environ.get("ITEM", ""))
         step = last_step(item)
+        partial = WORK / item / ".partial"
+        if partial.exists():
+            p = read_json(partial)
+            note = f"pictures {int(p.get('done', 0))} of {int(p.get('total', 0))} saved; run render again for this id"
+            log(f"{item}: paused at the time limit, {note}")
+            if not is_test(item):
+                cal = Calendar()
+                row = cal.get(item)
+                if row and row.get("status") == "COMPLIANCE_PASS":
+                    cal.update(item, {"fail_reason": f"{note} (run {run})", "last_changed_at": iso(now_utc())})
+                cal.log("render", item, "PAUSED", note)
+            return
         if is_test(item):
             log(f"{item}: test render failed at {step}")
             return
