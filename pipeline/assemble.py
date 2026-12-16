@@ -39,6 +39,9 @@ LIMIT_START, PEAK_GOAL, LIMIT_TRIES = -2.5, -1.2, 6
 # that much gain before the limiter, so the file stays inside qc.py's -14 +/- 1 LUFS.
 LUFS_LOW, LUFS_HIGH = LUFS - 0.6, LUFS + 0.6
 LOWPASS = "lowpass=f=16000:p=2,lowpass=f=16000:p=2"  # AAC drops this band anyway; limiting it first stops overshoot
+# 320 kbps leaves less AAC noise on top of limited audio, so peaks overshoot 1 to 2 dB less than at 192k
+# (YouTube suggests 384 kbps for stereo uploads).
+AAC_BITRATE = "320k"
 ZOOM = 0.06
 
 
@@ -206,7 +209,7 @@ def main():
         for attempt in range(1, LIMIT_TRIES + 1):
             limit(d, norm, lim, ceiling, gain)
             ff(["-i", str(picture), "-i", str(lim), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
-                "-c:a", "aac", "-b:a", "192k", "-ar", str(SR), "-ac", "2", "-movflags", "+faststart",
+                "-c:a", "aac", "-b:a", AAC_BITRATE, "-ar", str(SR), "-ac", "2", "-movflags", "+faststart",
                 "-shortest", str(out)], d)
             lufs, tp = measure(out)
             sc = score(lufs, tp)
