@@ -42,6 +42,8 @@ LOWPASS = "lowpass=f=16000:p=2,lowpass=f=16000:p=2"  # AAC drops this band anywa
 # 320 kbps leaves less AAC noise on top of limited audio, so peaks overshoot 1 to 2 dB less than at 192k
 # (YouTube suggests 384 kbps for stereo uploads).
 AAC_BITRATE = "320k"
+# background music level before ducking (0.30 until Dec 16; lowered about 3.5 dB on Balu's ask)
+MUSIC_VOLUME = 0.20
 ZOOM = 0.06
 
 
@@ -90,7 +92,7 @@ def mix(d, voice, music_file, total, out):
     if music_file:
         fc = (f"[0:a]aresample={SR},aformat=channel_layouts=stereo,asplit=2[v][sc];"
               f"[1:a]aresample={SR},aformat=channel_layouts=stereo,atrim=0:{total:.3f},asetpts=N/SR/TB,"
-              f"volume=0.30,afade=t=in:d=1.0,afade=t=out:st={max(0.0, total - 2.5):.3f}:d=2.5[m];"
+              f"volume={MUSIC_VOLUME},afade=t=in:d=1.0,afade=t=out:st={max(0.0, total - 2.5):.3f}:d=2.5[m];"
               f"[m][sc]sidechaincompress=threshold=0.02:ratio=12:attack=15:release=400[md];"
               f"[v][md]amix=inputs=2:duration=first:normalize=0[o]")
         ff(["-i", str(voice), "-stream_loop", "-1", "-i", str(music_file), "-filter_complex", fc,
