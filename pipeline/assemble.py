@@ -15,6 +15,7 @@ Nothing from the script is printed; FFmpeg output goes to work/ITEM/ffmpeg.log.
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 
@@ -33,7 +34,11 @@ LUFS, TP, LRA = -14.0, -1.5, 11.0
 # AAC encoding can push peaks up by a dB or more on music with sharp hits, so the mix also goes through
 # a 4x oversampled peak limiter (no make-up gain) and the encoded file is measured; if it still peaks
 # above PEAK_GOAL the limiter ceiling is lowered and the audio encoded again (qc.py fails above -1.0).
-LIMIT_START, PEAK_GOAL, LIMIT_TRIES = -2.5, -1.2, 4
+LIMIT_START, PEAK_GOAL, LIMIT_TRIES = -2.5, -1.2, 6
+# each try also checks loudness: if hard limiting pulled it below LUFS_LOW, the next try adds
+# that much gain before the limiter, so the file stays inside qc.py's -14 +/- 1 LUFS.
+LUFS_LOW, LUFS_HIGH = LUFS - 0.6, LUFS + 0.6
+LOWPASS = "lowpass=f=16000:p=2,lowpass=f=16000:p=2"  # AAC drops this band anyway; limiting it first stops overshoot
 ZOOM = 0.06
 
 
@@ -108,16 +113,34 @@ def loudnorm(d, src, out):
     ff(["-i", str(src), "-af", af, "-c:a", "pcm_s16le", "-ar", str(SR), str(out)], d)
 
 
-def limit(d, src, out, ceiling_db):
+def limit(d, src, out, ceiling_db, gain_db=0.0):
     lin = max(0.0625, min(1.0, 10 ** (ceiling_db / 20)))
-    af = (f"aresample=192000,alimiter=limit={lin:.4f}:level=0:attack=1:release=60:asc=1,"
-          f"aresample={SR}")
+    af = (f"{LOWPASS},volume={gain_db:.2f}dB,aresample=192000,"
+          f"alimiter=limit={lin:.4f}:level=0:attack=1:release=60:asc=1,aresample={SR}")
     ff(["-i", str(src), "-af", af, "-c:a", "pcm_s16le", "-ar", str(SR), str(out)], d)
 
 
-def true_peak(path):
+def measure(path):
     from pipeline.qc import loudness
-    return loudness(path)[1]
+    return loudness(path)
+
+
+def next_try(ceiling, gain, lufs, tp):
+    """Return the ceiling and gain for the next try, or None when this try is good enough."""
+    peak_ok, loud_ok = tp <= PEAK_GOAL, LUFS_LOW <= lufs <= LUFS_HIGH
+    if peak_ok and loud_ok:
+        return None
+    if not peak_ok:
+        ceiling -= max(0.5, (tp - PEAK_GOAL) / 2 + 0.3)
+    if lufs < LUFS_LOW or lufs > LUFS_HIGH:
+        gain += LUFS - lufs
+    return max(-24.0, ceiling), max(-12.0, min(12.0, gain))
+
+
+def score(lufs, tp):
+    """Lower is better: how far a try is outside the QC limits (0 means it passes)."""
+    from pipeline.qc import TARGET, TOL, MAX_TP
+    return max(0.0, abs(lufs - TARGET) - TOL + 0.2) + max(0.0, tp - MAX_TP + 0.2)
 
 
 def main():
@@ -178,17 +201,25 @@ def main():
         loudnorm(d, raw, norm)
         out = d / "out" / f"{name}.mp4"
         lim = d / "audio" / f"{name}_lim.wav"
-        ceiling = LIMIT_START
+        best = d / "out" / f"{name}_best.mp4"
+        ceiling, gain, best_score = LIMIT_START, 0.0, None
         for attempt in range(1, LIMIT_TRIES + 1):
-            limit(d, norm, lim, ceiling)
+            limit(d, norm, lim, ceiling, gain)
             ff(["-i", str(picture), "-i", str(lim), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
                 "-c:a", "aac", "-b:a", "192k", "-ar", str(SR), "-ac", "2", "-movflags", "+faststart",
                 "-shortest", str(out)], d)
-            tp = true_peak(out)
-            if tp <= PEAK_GOAL:
+            lufs, tp = measure(out)
+            sc = score(lufs, tp)
+            if best_score is None or sc < best_score:
+                best_score = sc
+                shutil.copyfile(out, best)
+            nxt = next_try(ceiling, gain, lufs, tp)
+            if nxt is None:
                 break
-            log(f"{a.item}: {name} peak {tp} dBTP after encoding, limiter {ceiling} dB, trying lower")
-            ceiling -= (tp - PEAK_GOAL) + 0.3
+            log(f"{a.item}: {name} try {attempt}: {lufs} LUFS, peak {tp} dBTP "
+                f"(limiter {ceiling:.1f} dB, gain {gain:+.1f} dB), trying again")
+            ceiling, gain = nxt
+        shutil.move(str(best), str(out))
         return out
 
     files = {"youtube": build((music["youtube"] or {}).get("file"), "youtube").name}
