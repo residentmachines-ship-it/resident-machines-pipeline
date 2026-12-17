@@ -13,7 +13,8 @@ description: |                 # YouTube description; sources, safety line and m
 pillar: "60-Second Machine"    # series tag shown in mint on cards and thumbnails
 tags: [refrigerator, how it works]
 ai_disclosure: true            # YouTube containsSyntheticMedia + Meta is_ai_generated (calendar column wins)
-safety_line: true              # adds "This explains how it works. For repairs, call a licensed professional."
+safety_line: true              # required: "This explains how it works. For repairs, call a licensed professional."
+                               # goes on every video (description, caption, end card); false is rejected
 speed: 1.0                     # voice speed, 0.7 to 1.3
 voice: af_heart                # Kokoro voice (optional)
 music_mood: ""                 # optional; matches the mood column in sources.csv

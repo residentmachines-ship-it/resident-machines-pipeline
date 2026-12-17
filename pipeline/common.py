@@ -159,6 +159,8 @@ def validate_script(s):
         raise PipelineError("script format must be short or long_video")
     if len(s["title"]) > 100:
         raise PipelineError("title over 100 characters (YouTube limit)")
+    if "safety_line" in s and s["safety_line"] is not True:
+        raise PipelineError("safety_line is required on every video: use safety_line: true or leave it out")
     for i, sc in enumerate(s["scenes"]):
         v = sc.get("visual") or {}
         if v.get("type") not in ("flux", "card", "diagram"):
@@ -492,7 +494,7 @@ def timeline(script, tts):
     """Every on-screen segment in order, with start times in seconds.
 
     Segment kinds: scene (script scene), sting (2-second brand sting, long videos),
-    sources (source card at the end, with the safety line when the script asks for it).
+    sources (source card at the end, always with the safety line).
     """
     fmt = script["format"]
     sting_after = int(script.get("sting_after_scene", 1 if fmt == "long_video" else 0))

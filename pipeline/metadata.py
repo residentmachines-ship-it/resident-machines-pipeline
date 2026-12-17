@@ -70,14 +70,20 @@ def chapters(script, segs, total):
     return [f"{_clock(t)} {name}" for t, name in marks], None
 
 
+def has_safety_line(meta):
+    """True when both the YouTube description and the Facebook/Instagram caption carry SAFETY_LINE."""
+    return (SAFETY_LINE in str(((meta or {}).get("youtube") or {}).get("description") or "")
+            and SAFETY_LINE in str(((meta or {}).get("meta") or {}).get("caption") or ""))
+
+
 def build(script, music, platforms, row=None, cfg=None, chapter_lines=None):
+    if "safety_line" in script and script["safety_line"] is not True:
+        raise PipelineError("safety_line is required on every video")
     desc = script["description"].strip()
     if chapter_lines:
         desc = desc + "\n\nChapters:\n" + "\n".join(chapter_lines)
     srcs = [str(s).strip() for s in script["sources"] if str(s).strip()]
-    parts = [desc, "Sources:\n" + "\n".join(f"- {s}" for s in srcs)]
-    if script.get("safety_line"):
-        parts.append(SAFETY_LINE)
+    parts = [desc, "Sources:\n" + "\n".join(f"- {s}" for s in srcs), SAFETY_LINE]   # required on every video
     for m in {id(x): x for x in (music.get("youtube"), music.get("meta")) if x}.values():
         if m.get("attribution"):
             parts.append("Music: " + m["attribution"])
@@ -90,9 +96,7 @@ def build(script, music, platforms, row=None, cfg=None, chapter_lines=None):
     while len(",".join(tags)) > 450:
         tags.pop()
     first_para = desc.split("\n\n")[0].strip()
-    meta_parts = [script.get("meta_caption") or f"{script['title']}\n\n{first_para}"]
-    if script.get("safety_line"):
-        meta_parts.append(SAFETY_LINE)
+    meta_parts = [script.get("meta_caption") or f"{script['title']}\n\n{first_para}", SAFETY_LINE]
     if music.get("meta") and music["meta"].get("attribution"):
         meta_parts.append("Music: " + music["meta"]["attribution"])
     tags_line = " ".join(hashtags(tags))

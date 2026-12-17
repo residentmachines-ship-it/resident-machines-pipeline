@@ -10,7 +10,7 @@ from unittest import mock
 
 os.environ.setdefault("WORK_DIR", tempfile.mkdtemp())
 from pipeline import guard, publish  # noqa: E402
-from pipeline.common import iso, sha256_file  # noqa: E402
+from pipeline.common import SAFETY_LINE, iso, sha256_file  # noqa: E402
 
 NOW = dt.datetime(2027, 1, 6, 10, 30, tzinfo=dt.timezone.utc)
 
@@ -89,9 +89,9 @@ def make_meta(video=b"video-bytes"):
     return {"id": "RM-S-001", "format": "short", "files": {"youtube": {"sha256": sha256_file(p)},
                                                           "meta": {"sha256": sha256_file(p)}},
             "qc": {"files": [{"duration": 40}]}, "script": {"file_id": "s"},
-            "youtube": {"title": "t", "description": "d", "tags": [], "categoryId": "27", "defaultLanguage": "en",
+            "youtube": {"title": "t", "description": "d\n\n" + SAFETY_LINE, "tags": [], "categoryId": "27", "defaultLanguage": "en",
                         "defaultAudioLanguage": "en", "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True},
-            "meta": {"title": "t", "caption": "c", "is_ai_generated": True}}
+            "meta": {"title": "t", "caption": "c\n\n" + SAFETY_LINE, "is_ai_generated": True}}
 
 
 CFG = {"pipeline_status": "RUNNING", "channel": {"facebook_page_id": "1", "instagram_user_id": "2"}}
@@ -170,6 +170,17 @@ class PublishTests(unittest.TestCase):
         self.assertFalse(guard.due_for_publish(r, NOW))
         code, calls = self.run_publish(cal, self.drive, NOW)
         self.assertEqual(calls, [])
+
+    def test_missing_safety_line_goes_back_and_posts_nothing(self):
+        meta = make_meta()
+        meta["meta"]["caption"] = "c"
+        drive = FakeDrive({"m": json.dumps(meta).encode(), "v": b"video-bytes"})
+        cal = FakeCal([row()])
+        code, calls = self.run_publish(cal, drive, NOW)
+        self.assertEqual(calls, [])
+        r = cal.get("RM-S-001")
+        self.assertEqual(r["status"], "RENDERED")
+        self.assertIn("safety line", r["fail_reason"])
 
     def test_file_changed_after_gate3_goes_back(self):
         cal = FakeCal([row()])

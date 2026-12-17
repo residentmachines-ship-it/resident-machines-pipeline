@@ -499,7 +499,7 @@ def main():
     kinds = {g["kind"] for g in segs}
     if "sting" in kinds:
         draw_sting(W, H, cfg["channel"]["name"]).save(out / "sting.png")
-    draw_sources(W, H, [str(x) for x in s["sources"]], bool(s.get("safety_line"))).save(out / "sources.png")
+    draw_sources(W, H, [str(x) for x in s["sources"]], True)  # safety line on every video.save(out / "sources.png")
     for g in segs:
         if not segment_image(d, g).exists():
             raise PipelineError("an image is missing for a segment")

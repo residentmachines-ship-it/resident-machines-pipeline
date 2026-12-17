@@ -84,8 +84,8 @@ def main(item):
         errs.append("description over 4500 characters")
     if s.get("burn_captions", True) and not (d / "captions.ass").exists():
         errs.append("captions missing")
-    if s.get("safety_line") is None:
-        errs.append("script must say safety_line: true or false")
+    if "safety_line" in s and s["safety_line"] is not True:
+        errs.append("safety_line is required on every video (true or left out)")
     seen = set()
     for role, name in asm["files"].items():
         if name in seen:

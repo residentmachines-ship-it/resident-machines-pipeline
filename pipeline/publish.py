@@ -4,6 +4,7 @@ For each row guard.py lists, and again before EVERY platform:
   * kill switch: config.yaml pipeline_status must be RUNNING and the PIPELINE_STATUS variable not PAUSED;
   * the row must still be APPROVED with gate3_approved_at later than last_changed_at;
   * the script and preview files must not have changed after Gate 3 (Drive modifiedTime and sha256);
+  * the approved description and caption must carry the safety line (required on every video);
   * the platform must have no post ID and no UPLOADING/FAILED/SCHEDULED/PUBLISHED status.
 Never post twice: <p>_status is set to UPLOADING before an upload starts and the post ID is written the
 moment the platform returns it. A failed or interrupted upload stays FAILED until a human checks the
@@ -26,7 +27,7 @@ import sys
 import time
 from pathlib import Path
 
-from pipeline import meta_api
+from pipeline import meta_api, metadata
 from pipeline.common import (PLATFORM_KEYS, UTC, WORK, Calendar, Drive, PipelineError, check_id, iso, load_config,
                              log, now_utc, parse_time, paused, platforms_of, sha256_file)
 from pipeline.guard import IG_LATE_GRACE, approval_ok, platform_done_or_blocked
@@ -219,6 +220,8 @@ def fetch_files(drive, row, item):
     meta = json.loads(drive.read_bytes(row["metadata_file_id"]))
     if meta.get("id") != item:
         raise PipelineError("metadata.json belongs to another item")
+    if not metadata.has_safety_line(meta):
+        raise PipelineError("approved description or caption is missing the safety line")
     files = {"youtube": drive.download(row["preview_youtube_file_id"], d / "youtube.mp4")}
     if row.get("preview_meta_file_id") and row["preview_meta_file_id"] != row["preview_youtube_file_id"]:
         files["meta"] = drive.download(row["preview_meta_file_id"], d / "meta.mp4")
