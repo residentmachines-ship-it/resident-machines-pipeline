@@ -8,10 +8,14 @@ Everything here follows the Autonomous Media CEO manual (Sections 4, 6, 7, 9, 10
   cards, cleared music, FFmpeg assembly, QC, preview to `Drive/.../previews/<ID>/`, calendar `RENDERED`.
   Test mode renders `examples/TEST-*.md` to Drive only.
 - `publish.yml` (cron 10:30, 15:15, 16:15 UTC; manual runs are dry runs): posts `APPROVED` rows once.
+- `insights.yml` (cron 02:00 UTC, or by hand; read only): stats and comments of published videos to the
+  `insights` and `channel_daily` tabs and `Drive/.../insights/latest.json` for the weekly review.
+  See `IMPROVEMENT_LOOP.md`.
 
 ## Pipeline scripts (`pipeline/`)
 | Script | Does |
 |---|---|
+| insights.py | read-only stats, retention, reach and comments from YouTube, Facebook and Instagram |
 | guard.py | kill switch, COMPLIANCE_PASS / APPROVED checks, adds missing calendar columns |
 | fetch_item.py | copies the script from Drive (or examples/ for TEST- ids) |
 | tts.py | Kokoro-82M voice per scene with word timings |
