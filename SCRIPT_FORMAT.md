@@ -72,3 +72,35 @@ Rules the pipeline checks: required fields, title length, visual types, label/ar
 spoken in the scene, points between 0 and 1, diagram parts in the safe zone, card text fitting the safe
 zone, at least one narrated scene, Short length (60 s or less with music on YouTube, 90 s or less on
 Reels), loudness -14 LUFS, true peak below -1 dBTP. No photo-real people in prompts (brand rule).
+
+## Autopilot scripts (PHASE1_OPERATIONS)
+
+Scripts written by the weekly writer routine go to `autopilot/batches/<BATCH>__<ID>.md` in Drive, never
+straight into `scripts/`. `pipeline/autopilot.py` moves them to `scripts/<ID>.md` only after every check
+below passes. Ids are new each time: `RM-S012`, `RM-L004` (S = Short, L = long video). A held or
+rejected video is never edited in place; a later batch writes a new id with `replaces: RM-S009`.
+
+Extra front-matter fields (required on autopilot scripts):
+
+```yaml
+angle: "What this video adds that the usual videos on this topic don't (40+ characters)."
+hook_type: question            # question, surprise, scenario, myth, number, comparison or story
+replaces: RM-S009              # optional: the held video this one stands in for
+ai_disclosure: true            # always true on autopilot videos (AI label on every upload)
+sources:                       # at least 3 with links, from 2+ sites, 1+ primary (government,
+  - "U.S. Department of Energy, Refrigerators - https://www.energy.gov/..."   # standards body, university or maker)
+```
+
+Body: a fact-check table, one row per claim, with the source for each:
+
+```
+| Claim | Source |
+|---|---|
+| A fridge moves heat out of the box; it doesn't make cold | energy.gov page on refrigerators |
+```
+
+Hard gate (pipeline/originality.py, cannot be overridden by a routine): narration, opening line,
+closing line, title, thumbnail text and scene layout are compared with every earlier video and with the
+rest of the batch; too close sends the item back. A batch also needs varied hook types (3 or fewer of one
+kind), varied Short layouts (2 or fewer the same) and 3+ pillars when it has 5+ Shorts. Long videos need
+1,350+ narration words (about 8.4 minutes; qc.py still fails anything under 8:00).

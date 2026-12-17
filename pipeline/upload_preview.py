@@ -1,7 +1,7 @@
 """upload_preview.py ITEM [--dry-run] - puts the render where Gate 3 reviews it.
 
 Drive: MediaCEO/<channel>/previews/<ITEM>/  (old files there go to Drive's trash first)
-  youtube.mp4, meta.mp4 (only if it differs), thumbnail.jpg (long videos), captions.srt,
+  youtube.mp4, meta.mp4 (only if it differs), thumbnail.jpg (long videos), review_sheet.jpg, captions.srt,
   qc.json, metadata.json (exact title, description, tags, captions and AI disclosure to be posted).
 Calendar (real items only): status RENDERED plus the Drive file IDs, rendered_at, render_run_id,
 last_changed_at. Test items (TEST-*) go to Drive only and never touch the calendar.
@@ -63,7 +63,7 @@ def main():
     uploads = [files["youtube"]]
     if "meta" in files and files["meta"] != files["youtube"]:
         uploads.append(files["meta"])
-    for extra in ("thumbnail.jpg", "label_check.jpg", "captions.srt", "qc.json", "metadata.json"):
+    for extra in ("thumbnail.jpg", "label_check.jpg", "review_sheet.jpg", "captions.srt", "qc.json", "metadata.json"):
         if (d / extra).exists():
             uploads.append(d / extra)
     if a.dry_run:

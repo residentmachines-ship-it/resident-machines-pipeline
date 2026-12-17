@@ -51,6 +51,7 @@ CALENDAR_COLUMNS = [
     "thumbnail_file_id", "metadata_file_id", "rendered_at", "render_run_id",
     "yt_status", "fb_status", "ig_status", "yt_posted_at", "fb_posted_at", "ig_posted_at",
     "published_at", "fail_reason",
+    "batch_id", "render_attempts", "cleaned_at",   # autopilot (PHASE1_OPERATIONS)
 ]
 PLATFORM_KEYS = {"youtube": "yt", "facebook": "fb", "instagram": "ig"}
 
@@ -378,6 +379,21 @@ class Calendar:
         _retry(lambda: self.svc.spreadsheets().values().batchUpdate(
             spreadsheetId=self.sid, body={"valueInputOption": "RAW", "data": data}).execute())
         row.update(values)
+
+    def append_rows(self, rows):
+        """Append whole rows (dicts by column name) under the last row. Ids must be new."""
+        have = {r["id"] for r in self.rows}
+        for r in rows:
+            if r["id"] in have:
+                raise PipelineError("id already in calendar")
+            unknown = [k for k in r if k not in self.head]
+            if unknown:
+                raise PipelineError("calendar columns missing: " + ",".join(unknown))
+        values = [[str(r.get(h, "")) for h in self.head] for r in rows]
+        _retry(lambda: self.svc.spreadsheets().values().append(
+            spreadsheetId=self.sid, range=f"{self.TAB}!A1", valueInputOption="RAW",
+            insertDataOption="INSERT_ROWS", body={"values": values}).execute())
+        self.reload()
 
     def log(self, workflow, item, result, detail=""):
         """Append one line to the run_log tab (created if missing). Never put script text here."""

@@ -1,0 +1,3 @@
+# Autopilot job (autopilot.yml): Drive, Sheets, YAML, and Pillow because script checks load pipeline.motion.
+-r requirements-guard.txt
+Pillow==11.*
