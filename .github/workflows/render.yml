@@ -133,7 +133,7 @@ jobs:
           cmake -S /tmp/sdcpp -B /tmp/sdcpp/build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DSD_OPENSSL=OFF -DSD_WEBP=OFF -DSD_WEBM=OFF > /dev/null
           cmake --build /tmp/sdcpp/build -j4 --target sd-cli sd-server > /dev/null
           mkdir -p sdcpp-bin && cp /tmp/sdcpp/build/bin/sd-cli /tmp/sdcpp/build/bin/sd-server sdcpp-bin/
-      - name: Cache Kokoro voice model
+      - name: Cache Kokoro and Whisper models
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .hf-home
@@ -142,8 +142,11 @@ jobs:
       # Each step retries twice with a wait (manual 10.2); any failure marks the item FAILED.
       - name: 1 Fetch script from Drive
         run: bash pipeline/retry.sh fetch python -m pipeline.fetch_item "$ITEM"
-      - name: 2 Voice (Kokoro-82M, Apache 2.0) with word timings
-        run: bash pipeline/retry.sh tts python -m pipeline.tts "$ITEM" --engine kokoro
+      # Calendar voice=owner (long videos with config.yaml autopilot.long_voice: OWNER): the owner's recording,
+      # word timings from faster-whisper small.en (MIT). Never falls back to the AI voice; an unusable
+      # recording puts the row back to WAITING_VOICE with the reason. Everything else: Kokoro.
+      - name: 2 Voice (Kokoro-82M, Apache 2.0, or the owner's recording) with word timings
+        run: bash pipeline/retry.sh tts python -m pipeline.narration "$ITEM"
       - name: 3 Captions from voice timings
         run: bash pipeline/retry.sh captions python -m pipeline.captions "$ITEM"
       - name: 4 Images (FLUX.1-schnell 4-bit via stable-diffusion.cpp; never FLUX.1-dev) and brand cards

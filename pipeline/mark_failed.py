@@ -3,6 +3,8 @@
 render:  a real item still at COMPLIANCE_PASS becomes FAILED with the failed step and run ID.
          Exception: if images.py paused at its time limit (work/ITEM/.partial), the row stays
          COMPLIANCE_PASS and fail_reason says how many pictures are saved; render again to carry on.
+         Exception: if the owner's recording can't be used (work/ITEM/.voice_problem), the row goes back to
+         WAITING_VOICE with the reason, so the next upload in the item's voice folder is picked up.
          Test items are only logged.
 publish: any platform left at UPLOADING becomes FAILED. A FAILED platform is never retried
          automatically: a human checks the platform first, so nothing is ever posted twice.
@@ -39,6 +41,18 @@ def main():
                 if row and row.get("status") == "COMPLIANCE_PASS":
                     cal.update(item, {"fail_reason": f"{note} (run {run})", "last_changed_at": iso(now_utc())})
                 cal.log("render", item, "PAUSED", note)
+            return
+        voice = WORK / item / ".voice_problem"
+        if voice.exists():
+            why = " ".join(voice.read_text().split())[:300]
+            log(f"{item}: the recording needs a new take")
+            if not is_test(item):
+                cal = Calendar()
+                row = cal.get(item)
+                if row and row.get("status") == "COMPLIANCE_PASS":
+                    cal.update(item, {"status": "WAITING_VOICE", "fail_reason": f"voice: {why} (run {run})",
+                                      "last_changed_at": iso(now_utc())})
+                cal.log("render", item, "VOICE_REDO", "recording not usable")
             return
         if is_test(item):
             log(f"{item}: test render failed at {step}")

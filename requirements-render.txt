@@ -2,6 +2,7 @@
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch==2.5.1+cpu
 kokoro==0.9.4
+faster-whisper==1.2.1          # word timings for the owner's recording (MIT; model small.en, MIT)
 misaki[en]==0.9.4
 en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
 soundfile==0.13.*

@@ -11,6 +11,8 @@ for attempt in 1 2 3; do
   [ "$rc" -eq 0 ] && exit 0
   # exit 3 = paused on purpose (images.py time limit): retrying would only hit the same limit
   if [ "$rc" -eq 3 ]; then echo "step=$step paused (work so far is saved)"; exit 3; fi
+  # exit 4 = the owner's recording needs a new take (owner_voice.py): retrying gives the same answer
+  if [ "$rc" -eq 4 ]; then echo "step=$step needs a new recording from the owner"; exit 4; fi
   echo "step=$step attempt=$attempt failed"
   [ "$attempt" -lt 3 ] && sleep $((attempt * 60))
 done

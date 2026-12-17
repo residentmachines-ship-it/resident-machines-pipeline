@@ -42,5 +42,12 @@
     "voice": "af_heart",
     "licence": "Apache-2.0",
     "_note": "downloaded by the kokoro package itself and kept in the Actions cache"
+  },
+  "whisper": {
+    "repo": "Systran/faster-whisper-small.en",
+    "package": "faster-whisper==1.2.1",
+    "model": "small.en",
+    "licence": "MIT (OpenAI Whisper weights, CTranslate2 conversion by Systran)",
+    "_note": "only for long videos narrated by the owner: word timings for captions and scene cuts; downloaded by faster-whisper and kept in the Actions cache"
   }
 }

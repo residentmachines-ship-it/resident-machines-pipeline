@@ -1,0 +1,54 @@
+# voice_selftest.yml - checks the owner's-voice step with the real Whisper model, without any recording of
+# the owner and without secrets: ffmpeg's flite voice reads TEST-LONG-001 (with a restart and a long pause in
+# it), then pipeline/owner_voice.py lines it up with the script, cuts and splits it.
+# Run it by hand after changing owner_voice.py. Logs show numbers only. Nothing is uploaded anywhere.
+
+name: voice-selftest
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUNBUFFERED: "1"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WORK_DIR: ${{ github.workspace }}/work
+      HF_HOME: ${{ github.workspace }}/.hf-home
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: System packages
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+      - run: pip install -q "faster-whisper==1.2.1" "soundfile==0.13.*" "numpy<2.3" "Pillow==11.*" "PyYAML==6.*" pytest
+      - name: Offline tests (alignment, cuts, scene split, autopilot voice steps)
+        run: python -m pytest -q tests/test_owner_voice.py
+      - name: Stand-in recording through the real Whisper model
+        run: |
+          mkdir -p "$WORK_DIR/TEST-LONG-001"
+          cp examples/TEST-LONG-001.md "$WORK_DIR/TEST-LONG-001/script.md"
+          OWNER_VOICE_TEST=selftest python -m pipeline.narration TEST-LONG-001
+          python - <<'EOF'
+          import json, os
+          r = json.load(open(os.path.join(os.environ["WORK_DIR"], "TEST-LONG-001", "voice_report.json")))
+          keys = ("found_share", "restarts_cut", "pauses_shortened", "unscripted_words", "timed_from_neighbours",
+                  "narration_minutes", "video_minutes")
+          print({k: r[k] for k in keys})
+          assert r["found_share"] >= 0.85, "too few script words found"
+          assert r["restarts_cut"] >= 1, "the restart in scene 2 was not cut"
+          EOF
+      - name: Wipe local media
+        if: always()
+        run: rm -rf "$WORK_DIR"

@@ -52,6 +52,7 @@ CALENDAR_COLUMNS = [
     "yt_status", "fb_status", "ig_status", "yt_posted_at", "fb_posted_at", "ig_posted_at",
     "published_at", "fail_reason",
     "batch_id", "render_attempts", "cleaned_at",   # autopilot (PHASE1_OPERATIONS)
+    "voice", "voice_file_id", "voice_file_rev", "voice_requested_at",   # owner narration (long videos)
 ]
 PLATFORM_KEYS = {"youtube": "yt", "facebook": "fb", "instagram": "ig"}
 
@@ -270,10 +271,14 @@ class Drive:
     def read_bytes(self, file_id):
         return _retry(lambda: self.svc.files().get_media(fileId=file_id).execute())
 
-    def upload(self, path, parent, name=None, mime=None):
+    def upload(self, path, parent, name=None, mime=None, as_doc=False):
+        """as_doc: store a plain-text file as a Google Doc (easy to read on a phone)."""
         from googleapiclient.http import MediaFileUpload
-        media = MediaFileUpload(str(path), mimetype=mime, resumable=True, chunksize=16 * 1024 * 1024)
+        media = MediaFileUpload(str(path), mimetype="text/plain" if as_doc else mime, resumable=True,
+                                chunksize=16 * 1024 * 1024)
         body = {"name": name or Path(path).name, "parents": [parent]}
+        if as_doc:
+            body["mimeType"] = "application/vnd.google-apps.document"
         req = self.svc.files().create(body=body, media_body=media, fields="id")
         resp = None
         while resp is None:

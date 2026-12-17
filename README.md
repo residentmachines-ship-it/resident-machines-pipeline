@@ -11,6 +11,8 @@ Everything here follows the Autonomous Media CEO manual (Sections 4, 6, 7, 9, 10
 - `insights.yml` (cron 02:00 UTC, or by hand; read only): stats and comments of published videos to the
   `insights` and `channel_daily` tabs and `Drive/.../insights/latest.json` for the weekly review.
   See `IMPROVEMENT_LOOP.md`.
+- `voice_selftest.yml` (run by hand, no secrets): checks the owner-voice step end to end with the real
+  Whisper model on a made-up recording of `examples/TEST-LONG-001.md`.
 
 ## Pipeline scripts (`pipeline/`)
 | Script | Does |
@@ -18,7 +20,9 @@ Everything here follows the Autonomous Media CEO manual (Sections 4, 6, 7, 9, 10
 | insights.py | read-only stats, retention, reach and comments from YouTube, Facebook and Instagram |
 | guard.py | kill switch, COMPLIANCE_PASS / APPROVED checks, adds missing calendar columns |
 | fetch_item.py | copies the script from Drive (or examples/ for TEST- ids) |
+| narration.py | picks the voice step: the owner's recording for long videos marked `voice: owner`, Kokoro otherwise |
 | tts.py | Kokoro-82M voice per scene with word timings |
+| owner_voice.py | the owner's recording: cleans it, cuts restarts and long pauses, times every word with Whisper small.en, splits it into scenes (see `OWNER_VOICE.md`) |
 | captions.py | ASS (burned, current word amber) and SRT captions |
 | models.py + models.lock | downloads the open image model files, checks sha256 once pinned |
 | images.py | FLUX.1-schnell 4-bit through stable-diffusion.cpp, Pillow brand cards, sting, source card, thumbnail |
