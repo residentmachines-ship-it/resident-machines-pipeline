@@ -3,7 +3,7 @@
 Hard fails (exit 1): wrong size/fps/codec, missing audio, loudness off by more than 1 LU,
 true peak above -1.0 dBTP, Short over 60 s with music or over 90 s for Reels, Short under 3 s,
 captions missing for a format that burns them, title/description limits.
-Warnings only: long video outside 6-10 minutes (allowed while testing).
+Long videos must be at least 8 minutes (owner's rule, 13 Dec 2026); TEST- items only get a warning.
 Writes work/ITEM/qc.json; prints only numbers and pass/fail.
 """
 import json
@@ -35,7 +35,7 @@ def loudness(path):
     return float(i.group(1)), float("-inf") if tp.group(1) == "-inf" else float(tp.group(1))
 
 
-def check_file(path, fmt, role, has_music):
+def check_file(path, fmt, role, has_music, is_test=False):
     errs, warns = [], []
     j = probe(path)
     v = [s for s in j["streams"] if s["codec_type"] == "video"]
@@ -65,8 +65,9 @@ def check_file(path, fmt, role, has_music):
         if role == "meta" and dur > 90:
             errs.append("Reel over 90 s")
     else:
-        if not 360 <= dur <= 600:
-            warns.append(f"long video is {dur:.0f}s, plan is 6-10 minutes")
+        if dur < 480:
+            msg = f"long video is {dur:.0f}s, minimum is 8 minutes (480 s)"
+            (warns if is_test else errs).append(msg)
     return {"file": path.name, "duration": round(dur, 2), "lufs": lufs, "true_peak": tp,
             "size_mb": round(int(j["format"]["size"]) / 1e6, 1), "errors": errs, "warnings": warns}
 
@@ -91,7 +92,7 @@ def main(item):
             continue
         seen.add(name)
         has_music = bool(music.get("youtube")) if role == "youtube" else bool(music.get("meta"))
-        r = check_file(d / "out" / name, s["format"], role, has_music)
+        r = check_file(d / "out" / name, s["format"], role, has_music, is_test=item.upper().startswith("TEST-"))
         if role == "youtube" and "meta" in asm["files"] and asm["files"]["meta"] == name and r["duration"] > 90 \
                 and s["format"] == "short":
             r["errors"].append("Reel over 90 s")
