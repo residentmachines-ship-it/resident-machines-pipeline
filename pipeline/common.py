@@ -203,7 +203,16 @@ def _retry(fn, tries=4):
             if code in (429, 500, 502, 503, 504) and n < tries - 1:
                 time.sleep(5 * (n + 1))
                 continue
-            raise PipelineError(f"Google API error {code}") from None
+            raise PipelineError(f"Google API error {code}: {_google_reason(e)}") from None
+
+
+def _google_reason(e):
+    """Google's short reason text (e.g. 'exceeds grid limits'), so a failed run says what went wrong."""
+    try:
+        msg = json.loads(e.content.decode("utf-8")).get("error", {}).get("message", "")
+    except Exception:
+        msg = ""
+    return " ".join(str(msg).split())[:160] or "no reason given"
 
 
 class Drive:
@@ -353,12 +362,28 @@ class Calendar:
         if not missing:
             return []
         start = len(self.head)
+        self._grow_columns(start + len(missing))
         rng = f"{self.TAB}!{col_letter(start)}1:{col_letter(start + len(missing) - 1)}1"
         _retry(lambda: self.svc.spreadsheets().values().update(
             spreadsheetId=self.sid, range=rng, valueInputOption="RAW",
             body={"values": [missing]}).execute())
         self.reload()
         return missing
+
+    def _grow_columns(self, need):
+        """A sheet only accepts values inside its grid, so add columns first when the tab is too narrow."""
+        meta = _retry(lambda: self.svc.spreadsheets().get(
+            spreadsheetId=self.sid, fields="sheets.properties(sheetId,title,gridProperties.columnCount)").execute())
+        for sh in meta.get("sheets", []):
+            pr = sh["properties"]
+            if pr["title"] == self.TAB:
+                have = pr.get("gridProperties", {}).get("columnCount", 0)
+                if have < need:
+                    _retry(lambda: self.svc.spreadsheets().batchUpdate(spreadsheetId=self.sid, body={"requests": [
+                        {"appendDimension": {"sheetId": pr["sheetId"], "dimension": "COLUMNS",
+                                             "length": need - have}}]}).execute())
+                return
+        raise PipelineError("calendar tab not found")
 
     def get(self, item):
         for r in self.rows:
