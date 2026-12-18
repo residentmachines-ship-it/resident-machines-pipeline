@@ -1,8 +1,8 @@
 """drive_io.py get LIVE_PATH | put FILE... - Remotion sample only (branch remotion-sample).
 
 get: downloads the live RM-S001 render from Drive MediaCEO/<channel>/previews/RM-S001/youtube.mp4.
-put: uploads files to a NEW folder MediaCEO/<channel>/previews/remotion-sample/ (nothing is trashed,
-     the real previews and the calendar are never touched). Prints names and counts only.
+put: uploads files to a NEW folder MediaCEO/<channel>/previews/remotion-sample/ (a re-run replaces the files in that one
+     folder; the real previews and the calendar are never touched). Prints names and counts only.
 """
 import sys
 
@@ -26,7 +26,9 @@ def main():
         log("remotion sample: live RM-S001 downloaded")
         return
     folder = drive.ensure_folder(previews["id"], "remotion-sample")
-    mime = {".mp4": "video/mp4", ".json": "application/json"}
+    for old in drive.children(folder):  # only this sample folder, so a re-run replaces its files
+        drive.trash(old["id"])
+    mime = {".mp4": "video/mp4", ".json": "application/json", ".jpg": "image/jpeg"}
     for p in sys.argv[2:]:
         drive.upload(p, folder, mime=mime.get(p[p.rfind("."):]))
     log(f"remotion sample: {len(sys.argv) - 2} files uploaded to previews/remotion-sample")

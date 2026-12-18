@@ -68,7 +68,11 @@ jobs:
           done
       - name: Swap the scenes into the live Short and build the side-by-side
         run: bash remotion-sample/compose.sh work/live.mp4 work/clips work/out
+      - name: Contact sheet of the Remotion scenes (small JPEG for a quick look)
+        run: |
+          ffmpeg -v error -y -i work/out/RM-S001_mixed.mp4 -vf "select='eq(n\,15)+eq(n\,75)+eq(n\,560)+eq(n\,670)+eq(n\,760)+eq(n\,860)+eq(n\,960)+eq(n\,1070)',scale=200:356,tile=4x2" -frames:v 1 -q:v 9 work/out/RM-S001_frames.jpg
+          ls -l work/out/RM-S001_frames.jpg
       - name: Upload to Drive previews/remotion-sample
         run: |
           python3 -c "import json;l=[x.split() for x in open('work/timings.txt')];json.dump({x[0]:float(x[1]) for x in l},open('work/out/render_timings.json','w'),indent=1)"
-          python remotion-sample/drive_io.py put work/out/RM-S001_side_by_side.mp4 work/out/RM-S001_mixed.mp4 work/out/render_timings.json
+          python remotion-sample/drive_io.py put work/out/RM-S001_side_by_side.mp4 work/out/RM-S001_mixed.mp4 work/out/RM-S001_frames.jpg work/out/render_timings.json
