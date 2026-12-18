@@ -110,6 +110,7 @@ def build(script, music, platforms, row=None, cfg=None, chapter_lines=None):
         "id": str(script["id"]),
         "format": script["format"],
         "platforms": platforms,
+        "playlist": str(script.get("playlist") or "").strip(),   # optional key from playlists.yaml
         "youtube": {
             "title": script["title"],
             "description": yt_desc,

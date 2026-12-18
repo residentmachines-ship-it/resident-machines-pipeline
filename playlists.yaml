@@ -1,0 +1,48 @@
+# YouTube playlists, one per series (Gate 0 content pillars). Owner request, 18 Dec 2026.
+# playlists.yml creates them once (found again by exact title, so it never makes duplicates) and
+# adds every public video to one of them. A video already in any of these playlists is left alone,
+# so a video moved by hand stays where it was put.
+#
+# Which playlist a video goes in, first match wins:
+#   1. the script's `playlist:` field (one of the keys below), saved in metadata.json at render time;
+#   2. the keyword with the most hits in the video's YouTube title and tags.
+# A video that matches nothing is logged and left out.
+# Titles: 150 characters or fewer. Descriptions: no < or >.
+
+playlists:
+  heat-air:
+    title: "Heat & Air: How Heating and Cooling Work"
+    description: |
+      How the machines that heat, cool and move the air in your home actually work: heat pumps, furnaces, air conditioners, thermostats, humidity and insulation. Clear cutaway diagrams, and every claim sourced.
+
+      This explains how it works. For repairs, call a licensed professional.
+    keywords: [heat pump, furnace, air conditioner, air conditioning, hvac, thermostat, refrigerant, freon,
+               heating, cooling, boiler, radiator, ceiling fan, ceiling fans, humidity, humidifier, dehumidifier,
+               insulation, mini split, ductwork, air filter, window fog, windows fog, condensation]
+  inside-box:
+    title: "Inside the Box: How Home Appliances Work"
+    description: |
+      Fridges, dishwashers, microwaves, induction cooktops, washers and dryers, opened up on screen so you can see what happens inside. Clear cutaway diagrams, and every claim sourced.
+
+      This explains how it works. For repairs, call a licensed professional.
+    keywords: [refrigerator, fridge, freezer, dishwasher, microwave, induction, cooktop, stove, oven,
+               washer, washing machine, dryer, lint, toaster, kettle, ice maker, kitchen, appliance,
+               appliances]
+  power:
+    title: "Power at Home: How Home Electricity Works"
+    description: |
+      Breakers, fuses, outlets, GFCIs, LED bulbs, solar panels and home batteries: how electricity gets around your home and what keeps it safe. Clear cutaway diagrams, and every claim sourced.
+
+      This explains how it works. For repairs, call a licensed professional.
+    keywords: [circuit breaker, breaker, breakers, fuse, electrical, electricity, outlet, gfci, afci, rcd,
+               led, light bulb, light bulbs, lighting, solar, inverter, battery, ev charging, wiring,
+               voltage, smoke alarm, smoke detector]
+  water:
+    title: "Water Works: How Home Water and Plumbing Work"
+    description: |
+      Water heaters, drains, P-traps, vent pipes, sump pumps and softeners: how water gets in, gets hot and gets out of your home. Clear cutaway diagrams, and every claim sourced.
+
+      This explains how it works. For repairs, call a licensed professional.
+    keywords: [water heater, tankless, anode rod, plumbing, drain, p-trap, p trap, plumbing vent,
+               vent pipe, sump pump, water softener, faucet, toilet, pipes, hot water, sediment,
+               well pump]

@@ -1,0 +1,72 @@
+# playlists.yml - YouTube playlists, one per series (owner request, 18 Dec 2026). See pipeline/playlists.py.
+#
+#  - By hand: "create" makes the playlists in playlists.yaml that the channel doesn't have yet (public,
+#    found by exact title, so never twice); "sync" adds public videos to them; "both" does one then the
+#    other. Manual runs are dry runs unless dry_run is switched off.
+#  - Daily at 21:15 UTC, after the 3 PM New York long-video slot: sync, live. It only ever adds videos
+#    that are public and in none of these playlists; it never removes or deletes anything.
+#  - Needs a token with the youtube.force-ssl scope: YT_PLAYLIST_REFRESH_TOKEN (or YT_REFRESH_TOKEN if
+#    that one was remade with the scope). Until then the daily run logs why and stays green.
+
+name: playlists
+
+on:
+  schedule:
+    - cron: "15 21 * * *"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "create, sync or both"
+        type: choice
+        options: [both, create, sync]
+        default: both
+      dry_run:
+        description: "Check everything but change nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: playlists
+  cancel-in-progress: false
+
+env:
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  playlists:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: ${{ vars.PIPELINE_STATUS != 'PAUSED' }}
+    env:
+      GOOGLE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+      GOOGLE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+      CALENDAR_SHEET_ID: ${{ vars.CALENDAR_SHEET_ID }}
+      CONFIG_FILE_ID: ${{ vars.CONFIG_FILE_ID }}
+      DRIVE_ROOT_ID: ${{ vars.DRIVE_ROOT_ID }}
+      PIPELINE_STATUS_VAR: ${{ vars.PIPELINE_STATUS }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements-guard.txt
+            requirements-publish.txt
+      - run: pip install -q -r requirements-guard.txt -r requirements-publish.txt
+
+      - name: Playlists
+        env:
+          ACTION: ${{ github.event_name == 'schedule' && 'sync' || inputs.action }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_PLAYLIST_REFRESH_TOKEN: ${{ secrets.YT_PLAYLIST_REFRESH_TOKEN }}
+        run: python -m pipeline.playlists

@@ -11,6 +11,8 @@ Everything here follows the Autonomous Media CEO manual (Sections 4, 6, 7, 9, 10
 - `insights.yml` (cron 02:00 UTC, or by hand; read only): stats and comments of published videos to the
   `insights` and `channel_daily` tabs and `Drive/.../insights/latest.json` for the weekly review.
   See `IMPROVEMENT_LOOP.md`.
+- `playlists.yml` (cron 21:15 UTC, or by hand; manual runs are dry runs): makes the four series playlists in
+  `playlists.yaml` once, then adds each video to its playlist after it goes public. Never removes anything.
 - `voice_selftest.yml` (run by hand, no secrets): checks the owner-voice step end to end with the real
   Whisper model on a made-up recording of `examples/TEST-LONG-001.md`.
 
@@ -32,13 +34,16 @@ Everything here follows the Autonomous Media CEO manual (Sections 4, 6, 7, 9, 10
 | metadata.py | builds the exact title, description and captions saved as metadata.json |
 | upload_preview.py | Drive preview folder + calendar RENDERED |
 | publish.py | YouTube (private + publishAt), Facebook Reels (scheduled), Instagram Reels (at the slot) |
+| playlists.py | creates the series playlists and adds public videos to them (script `playlist:` field, else keywords) |
 | meta_token_health.py | Page token validity, expiry and permissions |
 | mark_failed.py | FAILED status with the failed step; interrupted uploads never retry |
 | cleanup_release_assets.py | deletes temporary ig-tmp-* releases |
 
 ## Secrets (GitHub Secrets only; never in files, logs, chat or Drive)
 YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN, META_PAGE_TOKEN, FB_PAGE_ID, IG_USER_ID,
-GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REFRESH_TOKEN, optional HF_TOKEN.
+GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REFRESH_TOKEN, optional HF_TOKEN,
+YT_PLAYLIST_REFRESH_TOKEN (playlists only: same client and channel as YT_REFRESH_TOKEN, made in OAuth
+Playground with the one scope `https://www.googleapis.com/auth/youtube.force-ssl`).
 Variables: PIPELINE_STATUS, CALENDAR_SHEET_ID, CONFIG_FILE_ID, DRIVE_ROOT_ID.
 
 ## Public-repo rules
