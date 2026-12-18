@@ -1,0 +1,74 @@
+# remotion_sample.yml - ONE-OFF TEST on branch remotion-sample only. Not part of the live pipeline.
+# Renders four Remotion scenes for RM-S001, swaps them into the live render (live audio and captions
+# kept) and uploads the mixed Short plus a side-by-side to Drive previews/remotion-sample/.
+# It never publishes, never touches the calendar or the real preview folders, never uploads artifacts.
+
+name: remotion-sample
+
+on:
+  push:
+    branches: [remotion-sample]
+    paths: ["remotion-sample/**", ".github/workflows/remotion_sample.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: remotion-sample
+  cancel-in-progress: true
+
+jobs:
+  sample:
+    runs-on: ubuntu-latest            # public repo: 4 vCPU, 16 GB RAM, free
+    timeout-minutes: 60
+    env:
+      GOOGLE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+      GOOGLE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+      CONFIG_FILE_ID: ${{ vars.CONFIG_FILE_ID }}
+      DRIVE_ROOT_ID: ${{ vars.DRIVE_ROOT_ID }}
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - name: Repo-level kill switch (Actions variable PIPELINE_STATUS)
+        if: ${{ vars.PIPELINE_STATUS == 'PAUSED' }}
+        run: |
+          echo "PIPELINE_STATUS is PAUSED; nothing will run."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-guard.txt
+      - run: pip install -q -r requirements-guard.txt
+      - name: System packages
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null && node --version
+      - name: Install Remotion and its browser
+        working-directory: remotion-sample
+        run: |
+          cp ../assets/fonts/Inter-*.otf public/
+          npm ci --loglevel=error --no-audit --no-fund
+          npx remotion browser ensure
+      - name: Download the live RM-S001 render
+        run: mkdir -p work && python remotion-sample/drive_io.py get work/live.mp4
+      - name: Render the four Remotion scenes (timed)
+        working-directory: remotion-sample
+        run: |
+          mkdir -p ../work/clips
+          : > ../work/timings.txt
+          for pair in S001-Hook:hook S001-Boil:boil S001-Loop:loop S001-Cop:cop; do
+            id="${pair%%:*}"; name="${pair##*:}"
+            t0=$(date +%s.%N)
+            npx remotion render "$id" "../work/clips/$name.mp4" --codec=h264 --crf=12 --color-space=bt709 --log=error
+            t1=$(date +%s.%N)
+            echo "$id $(python3 -c "print(round($t1-$t0,1))") s" | tee -a ../work/timings.txt
+          done
+      - name: Swap the scenes into the live Short and build the side-by-side
+        run: bash remotion-sample/compose.sh work/live.mp4 work/clips work/out
+      - name: Upload to Drive previews/remotion-sample
+        run: |
+          python3 -c "import json;l=[x.split() for x in open('work/timings.txt')];json.dump({x[0]:float(x[1]) for x in l},open('work/out/render_timings.json','w'),indent=1)"
+          python remotion-sample/drive_io.py put work/out/RM-S001_side_by_side.mp4 work/out/RM-S001_mixed.mp4 work/out/render_timings.json
