@@ -4,7 +4,7 @@ import { AMBER, Background, clamp, ICE, PIPE, WHITE, prog } from "./lib";
 
 // Scene 1 of RM-S001, the hook (4.37 s). The live version is a still card:
 // "20°F / Heat from freezing air?". Here it moves from the first frame:
-// frost drifts, a thermometer falls to 20°F, and heat arrows still flow into the house.
+// frost drifts, the big 20°F pops in, a thermometer falls to 20°F, and heat arrows still flow into the house.
 // No word cues are used, so timings are spread evenly over the scene.
 
 const yOfF = (f: number) => 1000 - ((f + 20) * 520) / 100; // -20°F..80°F scale
@@ -87,7 +87,7 @@ export const SceneHook: React.FC = () => {
             scale: interpolate(numIn, [0, 1], [1.15, 1]),
           }}
         >
-          {Math.round(drop)}°F
+          20°F
         </div>
         <div
           style={{
