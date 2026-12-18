@@ -1,0 +1,68 @@
+# ig_post_now.yml - posts ONE approved item to Instagram right away. Run by hand only.
+# For an item whose Instagram upload failed after its slot. Posts only the Gate 3 approved files
+# and caption, never touches YouTube or Facebook, and removes its temporary release assets.
+
+name: ig-post-now
+
+on:
+  workflow_dispatch:
+    inputs:
+      item_id:
+        description: "Calendar item to post to Instagram NOW (public)"
+        required: true
+        default: ""
+        type: string
+
+permissions:
+  contents: write            # only for the temporary release asset Instagram may need
+
+concurrency:
+  group: publish             # never runs at the same time as publish
+  cancel-in-progress: false
+
+env:
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  ig-post-now:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    if: ${{ vars.PIPELINE_STATUS != 'PAUSED' }}
+    env:
+      WORK_DIR: ${{ github.workspace }}/work
+      GOOGLE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+      GOOGLE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+      CALENDAR_SHEET_ID: ${{ vars.CALENDAR_SHEET_ID }}
+      CONFIG_FILE_ID: ${{ vars.CONFIG_FILE_ID }}
+      DRIVE_ROOT_ID: ${{ vars.DRIVE_ROOT_ID }}
+      PIPELINE_STATUS_VAR: ${{ vars.PIPELINE_STATUS }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements-guard.txt
+            requirements-publish.txt
+      - run: pip install -q -r requirements-guard.txt -r requirements-publish.txt
+
+      - name: Post to Instagram now
+        env:
+          ITEM_ID: ${{ inputs.item_id }}
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: python -m pipeline.ig_post_now "$ITEM_ID"
+
+      - name: Remove temporary release assets
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m pipeline.cleanup_release_assets
+
+      - name: Wipe local media
+        if: always()
+        run: rm -rf "$WORK_DIR"
