@@ -15,9 +15,32 @@ GRAPH = f"https://graph.facebook.com/{VERSION}"
 
 
 class GraphError(PipelineError):
-    def __init__(self, status, code=None, subcode=None, kind=None):
-        self.status, self.code, self.subcode, self.kind = status, code, subcode, kind
-        super().__init__(f"Graph API error http={status} code={code} subcode={subcode} type={kind}")
+    def __init__(self, status, code=None, subcode=None, kind=None, detail=""):
+        self.status, self.code, self.subcode, self.kind, self.detail = status, code, subcode, kind, detail
+        msg = f"Graph API error http={status} code={code} subcode={subcode} type={kind}"
+        super().__init__(f"{msg} detail={detail}" if detail else msg)
+
+
+def _clean(text, limit=160):
+    """Meta's own error text, made safe for a public log: token removed, one line, short."""
+    t = " ".join(str(text or "").split())
+    tok = os.environ.get("META_PAGE_TOKEN", "")
+    if tok:
+        t = t.replace(tok, "***")
+    return t[:limit]
+
+
+def _error_of(j):
+    """Graph errors are {"error": {...}}; the rupload upload server answers {"debug_info": {...}} instead."""
+    if not isinstance(j, dict):
+        return {}, ""
+    if isinstance(j.get("error"), dict):
+        e = j["error"]
+        return e, _clean(e.get("error_user_msg") or e.get("message"))
+    d = j.get("debug_info")
+    if isinstance(d, dict):
+        return {"type": d.get("type")}, _clean(d.get("message"))
+    return {}, ""
 
 
 def token():
@@ -39,8 +62,10 @@ def _do(method, url, **kw):
     except ValueError:
         j = {}
     if r.status_code >= 400 or (isinstance(j, dict) and "error" in j):
-        e = (j or {}).get("error", {}) if isinstance(j, dict) else {}
-        raise GraphError(r.status_code, e.get("code"), e.get("error_subcode"), e.get("type"))
+        e, detail = _error_of(j)
+        if not detail and not e:
+            detail = _clean(r.text, 120)
+        raise GraphError(r.status_code, e.get("code"), e.get("error_subcode"), e.get("type"), detail)
     return j
 
 
@@ -60,13 +85,19 @@ def upload_binary(url, path):
                    headers={"offset": "0", "file_size": str(size), "Content-Type": "application/octet-stream"})
 
 
-def wait(check, done, failed, every=15, limit=900):
+def wait(check, done, failed, every=15, limit=900, why=None):
     t = time.time()
     while time.time() - t < limit:
         v = check()
         if done(v):
             return v
         if failed(v):
-            raise PipelineError("platform processing failed")
+            extra = ""
+            if why:
+                try:
+                    extra = f": {_clean(why(), 160)}"
+                except PipelineError:
+                    pass
+            raise PipelineError(f"platform processing failed{extra}")
         time.sleep(every)
     raise PipelineError("platform processing timed out")

@@ -198,13 +198,17 @@ def post_instagram(meta, files, slot, ig_user, item, dry):
     try:
         cid = ig_container_resumable(ig_user, m, files["meta"])
     except meta_api.GraphError as e:
-        if e.status == 400 and e.code in (100, 10, 200, 9004):
-            log("Instagram resumable upload not available for this app; using the release fallback")
+        # The container step and the upload step both end up here. A refused container (codes below) or
+        # any 4xx from the upload server means this way in does not work; the video_url way often does.
+        # Nothing is public yet: an unpublished container is never shown and expires by itself.
+        if 400 <= e.status < 500 and e.code not in (190, 4, 17, 32, 613):
+            log(f"Instagram resumable upload refused ({e}); using the release fallback")
             cid = ig_container_from_release(ig_user, m, files["meta"], item)
         else:
             raise
     meta_api.wait(lambda: meta_api.get(cid, fields="status_code").get("status_code"),
-                  done=lambda s: s == "FINISHED", failed=lambda s: s in ("ERROR", "EXPIRED"), limit=1200)
+                  done=lambda s: s == "FINISHED", failed=lambda s: s in ("ERROR", "EXPIRED"), limit=1200,
+                  why=lambda: meta_api.get(cid, fields="status").get("status", ""))
     wait_s = (slot - now_utc()).total_seconds()
     if wait_s > 0:
         log(f"Instagram: waiting {int(wait_s)}s for the slot")
