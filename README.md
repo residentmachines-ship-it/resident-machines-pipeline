@@ -29,6 +29,7 @@ Everything here follows the Autonomous Media CEO manual (Sections 4, 6, 7, 9, 10
 | models.py + models.lock | downloads the open image model files, checks sha256 once pinned |
 | images.py | FLUX.1-schnell 4-bit through stable-diffusion.cpp, Pillow brand cards, sting, source card, thumbnail |
 | music.py | picks a track listed in sources.csv; Facebook/Instagram only get music cleared off YouTube |
+| remotion_scenes.py | `renderer: mixed` only: draws scenes that have a `remotion:` block with the Remotion kit in `remotion/` (Shorts; classic picture on any problem) |
 | assemble.py | FFmpeg: Ken Burns, burned captions, ducked music, two-pass -14 LUFS, H.264/AAC |
 | qc.py | format, length, loudness and true-peak checks |
 | metadata.py | builds the exact title, description and captions saved as metadata.json |
@@ -39,6 +40,14 @@ Everything here follows the Autonomous Media CEO manual (Sections 4, 6, 7, 9, 10
 | meta_token_health.py | Page token validity, expiry and permissions |
 | mark_failed.py | FAILED status with the failed step; interrupted uploads never retry |
 | cleanup_release_assets.py | deletes temporary ig-tmp-* releases |
+
+## Remotion kit (`remotion/`, off by default)
+- Six scene types (number, bars, thermo, cycle, steps, reveal), two layouts each, rendered by Remotion
+  (Free License: an individual, commercial use and automated renders allowed; a company of more than 3
+  people would need a paid licence) on the same free runner, with Chrome Headless Shell from `npx remotion browser ensure`.
+- Switch: `renderer: classic` (default) or `renderer: mixed` in config.yaml. Test runs: render.yml with
+  test mode and `remotion_test` ticked, for TEST- items only.
+- Steps 5b to 5d of render.yml never fail a render: any problem leaves the scene with its classic picture.
 
 ## Secrets (GitHub Secrets only; never in files, logs, chat or Drive)
 YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN, META_PAGE_TOKEN, FB_PAGE_ID, IG_USER_ID,

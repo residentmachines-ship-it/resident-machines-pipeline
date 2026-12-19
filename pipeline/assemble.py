@@ -6,7 +6,8 @@ Outputs in work/ITEM/out/:
                 loudness -14 LUFS integrated, true peak -1.5 dBTP, +faststart.
   meta.mp4      only when Facebook/Instagram need a different mix (track not cleared off YouTube):
                 same picture, voice-only audio.
-Picture: slow Ken Burns move on FLUX scenes, still cards, animated labels/arrows/flow on cutaway and
+Picture: Remotion kit clips for scenes with a remotion: block when renderer is mixed (remotion_scenes.py),
+slow Ken Burns move on FLUX scenes, still cards, animated labels/arrows/flow on cutaway and
 diagram scenes (motion.py, drawn frame by frame with Pillow and piped to FFmpeg), burned captions (current word in amber),
 0.3 s fade in/out. Music is looped to length, faded, and ducked under the voice with a sidechain
 compressor before the two-pass loudness step.
@@ -24,7 +25,7 @@ import soundfile as sf
 
 from PIL import Image
 
-from pipeline import motion
+from pipeline import motion, remotion_scenes
 from pipeline.common import (FONTS, FORMATS, PipelineError, item_dir, load_item_script, log, read_json, run,
                              segment_image, timeline, write_json)
 
@@ -174,7 +175,10 @@ def main():
         sc = s["scenes"][g["index"] - 1] if g["kind"] == "scene" else None
         flux = bool(sc) and sc["visual"]["type"] == "flux"
         out = d / "segments" / f"seg_{i:03d}.mp4"
-        if sc and motion.has_motion(sc):
+        pre = remotion_scenes.clip_for(d, g["index"]) if sc else None
+        if pre:  # renderer: mixed, rendered by remotion_scenes.py with exactly n frames
+            shutil.copyfile(pre, out)
+        elif sc and motion.has_motion(sc):
             plate = Image.open(d / "images" / f"scene_{g['index']:02d}_plate.png")
             words = [dict(w, start=w["start"] - g["start"]) for w in g["words"]]
             motion.Scene(plate, sc, words, n / FPS, W, H, i).render(

@@ -20,6 +20,10 @@ on:
         description: "Test mode: allow TEST- items from examples/ (Drive preview only, never the calendar, never published)"
         type: boolean
         default: false
+      remotion_test:
+        description: "Test mode only: draw scenes that have a remotion: block with the Remotion kit (TEST- items; real items follow config.yaml renderer)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -155,6 +159,30 @@ jobs:
         run: bash pipeline/retry.sh images python -m pipeline.images "$ITEM" --engine flux
       - name: 5 Music from the cleared library only
         run: bash pipeline/retry.sh music python -m pipeline.music "$ITEM"
+      # Remotion kit (config.yaml renderer: mixed; default classic). Shorts only for now. These steps can
+      # never fail a render: any problem leaves the scene with its classic picture (pipeline/remotion_scenes.py).
+      - name: 5b Remotion kit wanted? (config.yaml renderer, default classic)
+        id: rmw
+        continue-on-error: true
+        env:
+          REMOTION_TEST: ${{ inputs.test_mode && inputs.remotion_test && 'true' || 'false' }}
+        run: python -m pipeline.remotion_scenes "$ITEM" --want --github-output "$GITHUB_OUTPUT"
+      - name: 5c Remotion packages and Chrome Headless Shell (only when wanted)
+        if: steps.rmw.outputs.want == 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        working-directory: remotion
+        run: |
+          node --version
+          npm ci --loglevel=error --no-audit --no-fund
+          npx remotion browser ensure > /dev/null
+      - name: 5d Remotion kit scenes (Remotion Free License; classic picture on any problem)
+        if: steps.rmw.outputs.want == 'true'
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          REMOTION_TEST: ${{ inputs.test_mode && inputs.remotion_test && 'true' || 'false' }}
+        run: python -m pipeline.remotion_scenes "$ITEM"
       - name: 6 Assemble with FFmpeg (H.264, AAC 48 kHz, ducked music, -14 LUFS)
         run: bash pipeline/retry.sh assemble python -m pipeline.assemble "$ITEM"
       - name: 7 QC (format, length, loudness, true peak)

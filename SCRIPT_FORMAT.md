@@ -76,6 +76,33 @@ spoken in the scene, points between 0 and 1, diagram parts in the safe zone, car
 zone, at least one narrated scene, Short length (60 s or less with music on YouTube, 90 s or less on
 Reels), loudness -14 LUFS, true peak below -1 dBTP. No photo-real people in prompts (brand rule).
 
+## Remotion kit scenes (optional, `renderer: mixed`)
+
+A scene can carry a `remotion:` block beside its `visual:`. With `renderer: mixed` in config.yaml (default
+`classic`), Shorts draw that scene with the Remotion kit in `remotion/`; long videos, `renderer: classic`
+and any Remotion problem fall back to the scene's normal `visual:`, so every scene still needs one.
+Times: `cue` (words spoken in the same scene) or `start` (seconds from the scene start); with neither,
+elements come in one by one. `layout: A|B` picks the look; left out, the video id picks it, so videos differ.
+
+```yaml
+    remotion: {scene: number, value: "40°F", count: {from: 70, to: 40, suffix: "°F"}, title: "Keep it at or below",
+               note: "Give the coils room", cue: "forty degrees", layout: B}       # count-up instead of a still card
+    remotion: {scene: bars, title: "Heat out per unit in", unit: "units",
+               bars: [{label: "Mild air", value: 3.7, cue: "mild"}, {label: "18°F air", value: 1.1, color: ice, cue: "eighteen"}]}
+    remotion: {scene: thermo, min: -70, max: 40, items: [{label: "Outdoor air", temp: 20, display: "20°F", cue: "twenty"},
+               {label: "Refrigerant", temp: -61, color: ice, cue: "minus sixty one"}]}
+    remotion: {scene: cycle, title: "The loop", parts: [{name: "Compressor", at: [0.7, 0.3], cue: "compressor"}, ...],
+               links: [{from: "Compressor", to: "Indoor coil", color: amber, cue: "hot"}]}   # same parts/links as a diagram
+    remotion: {scene: steps, title: "Where the heat goes", steps: [{text: "Coils outside", cue: "coils"}, ...]}  # 2 to 5
+    remotion: {scene: reveal, highlights: [{point: [0.5, 0.4], text: "Evaporator coils", cue: "thin coils"}]}  # flux scenes only
+```
+
+Limits the pipeline checks: bars 2 to 4, thermo items 1 to 3 (temps between min and max), cycle parts 2 to 6
+(names 18 characters, `at` between 0.12 and 0.88, at most 0.58 down on a Short so the captions stay clear),
+steps 2 to 5 (44 characters), reveal highlights 1 to 3 on a `flux` scene, cues spoken in the scene.
+Reveal points are guesses on an AI picture, like label points: check them on the first render.
+`examples/TEST-SHORT-003.md` uses all six; render it with test mode and `remotion_test` ticked.
+
 ## Autopilot scripts (PHASE1_OPERATIONS)
 
 Scripts written by the weekly writer routine go to `autopilot/batches/<BATCH>__<ID>.md` in Drive, never

@@ -171,6 +171,9 @@ def validate_script(s):
             raise PipelineError(f"scene {i+1}: card visual needs a title or big text")
         from pipeline import motion  # cutaway style: labels, arrows, flow, diagrams
         motion.validate_scene(sc, i + 1, s["format"])
+        if sc.get("remotion") is not None:  # optional Remotion kit scene (renderer: mixed)
+            from pipeline import remotion_scenes
+            remotion_scenes.validate_block(sc, i + 1, s["format"])
     if not any((sc.get("narration") or "").strip() for sc in s["scenes"]):
         raise PipelineError("script has no narration")
 

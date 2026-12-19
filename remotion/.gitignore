@@ -1,0 +1,4 @@
+node_modules
+out
+# copied in per render (fonts from assets/fonts, background and pictures from the item)
+public

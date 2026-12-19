@@ -1,0 +1,349 @@
+"""remotion_scenes.py ITEM [--want --github-output FILE] - Remotion kit scenes for `renderer: mixed`.
+
+A scene may carry a `remotion:` block next to its normal `visual:` (see SCRIPT_FORMAT.md). With
+config.yaml `renderer: mixed`, this step renders those scenes with the Remotion kit in remotion/
+and assemble.py uses the clips in place of the classic picture. Everything else (voice, captions,
+music, loudness, uploads) stays as it is. With `renderer: classic` (the default), with a long video
+(phase 1 is Shorts only), or when anything here fails, the scene is drawn the classic way from its
+`visual:` block, so a Remotion problem can never stop a render.
+
+Test runs can force mixed for TEST- items only (env REMOTION_TEST=true from render.yml's test input).
+
+Writes work/ITEM/remotion/remotion.json: {"scenes": {"<index>": "clips/scene_NN.mp4"}} for the
+scenes that rendered with exactly the right number of frames. Prints ids, counts and timings only.
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import zlib
+
+from pipeline import motion
+from pipeline.common import (FONTS, FORMATS, ROOT, PipelineError, is_test, item_dir, load_item_script, log, read_json,
+                             timeline, write_json)
+
+FPS = 30
+KIT = ("number", "bars", "thermo", "cycle", "steps", "reveal")
+REMOTION_DIR = ROOT / "remotion"
+MAX_TEXT = 40
+
+
+# ---------------------------------------------------------------- script checks (called by validate_script)
+
+def _need(cond, idx, msg):
+    if not cond:
+        raise PipelineError(f"scene {idx}: remotion: {msg}")
+
+
+def _timed(el, idx, narration, what):
+    """An element is timed by `cue` (words spoken in this scene), `start` (seconds) or neither (in order).
+    (`start`, not `at`: in the kit `at` is a part's position, as in diagram scenes.)"""
+    if el.get("cue") is not None:
+        _need(motion.cue_in_text(el["cue"], narration), idx, f"{what} cue is not spoken in this scene")
+    if el.get("start") is not None:
+        _need(isinstance(el["start"], (int, float)) and el["start"] >= 0, idx, f"{what} start must be seconds")
+
+
+def _text(v, idx, what, n=MAX_TEXT):
+    _need(isinstance(v, str) and 0 < len(v) <= n, idx, f"{what} must be text of {n} characters or fewer")
+
+
+def _pt(p, idx, what, lo=0.0, hi=1.0):
+    _need(isinstance(p, (list, tuple)) and len(p) == 2 and all(isinstance(c, (int, float)) and lo <= c <= hi for c in p),
+          idx, f"{what} must be [x, y] fractions between {lo} and {hi}")
+
+
+def validate_block(sc, idx, fmt):
+    r = sc.get("remotion")
+    _need(isinstance(r, dict), idx, "must be a mapping")
+    kind = r.get("scene")
+    _need(kind in KIT, idx, "scene must be one of " + ", ".join(KIT))
+    _need(r.get("layout") in (None, "A", "B"), idx, "layout must be A or B")
+    narr = sc.get("narration") or ""
+    if r.get("title") is not None:
+        _text(r["title"], idx, "title", 48)
+    if r.get("title_cue") is not None:
+        _need(motion.cue_in_text(r["title_cue"], narr), idx, "title_cue is not spoken in this scene")
+    if kind == "number":
+        _text(str(r.get("value", "")), idx, "value", 14)
+        c = r.get("count")
+        if c is not None:
+            _need(isinstance(c, dict) and all(isinstance(c.get(k), (int, float)) for k in ("from", "to")), idx,
+                  "count needs numbers from and to")
+        if r.get("note") is not None:
+            _text(r["note"], idx, "note")
+        _timed(r, idx, narr, "value")
+    elif kind == "bars":
+        bars = r.get("bars") or []
+        _need(2 <= len(bars) <= 4, idx, "bars needs 2 to 4 bars")
+        for b in bars:
+            _text(b.get("label"), idx, "bar label", 24)
+            _need(isinstance(b.get("value"), (int, float)) and b["value"] >= 0, idx, "bar value must be a number 0 or more")
+            _timed(b, idx, narr, "bar")
+    elif kind == "thermo":
+        items = r.get("items") or []
+        _need(1 <= len(items) <= 3, idx, "thermo needs 1 to 3 items")
+        _need(all(isinstance(r.get(k), (int, float)) for k in ("min", "max")) and r["min"] < r["max"], idx,
+              "thermo needs numbers min < max")
+        for it in items:
+            _text(it.get("label"), idx, "item label", 24)
+            _need(isinstance(it.get("temp"), (int, float)) and r["min"] <= it["temp"] <= r["max"], idx,
+                  "item temp must be a number between min and max")
+            _timed(it, idx, narr, "item")
+    elif kind == "cycle":
+        parts, links = r.get("parts") or [], r.get("links") or []
+        _need(2 <= len(parts) <= 6, idx, "cycle needs 2 to 6 parts")
+        names = set()
+        for p in parts:
+            _text(p.get("name"), idx, "part name", 18)
+            _pt(p.get("at"), idx, "part at", 0.12, 0.88)
+            _need(p["at"][1] <= 0.58 if fmt == "short" else True, idx, "part sits too low (captions)")
+            names.add(p["name"])
+            _timed(p, idx, narr, "part")
+        _need(1 <= len(links) <= 8, idx, "cycle needs 1 to 8 links")
+        for ln in links:
+            _need(ln.get("from") in names and ln.get("to") in names, idx, "link from/to must name parts")
+            for v in ln.get("via") or []:
+                _pt(v, idx, "link via", 0.05, 0.95)
+            _timed(ln, idx, narr, "link")
+    elif kind == "steps":
+        steps = r.get("steps") or []
+        _need(2 <= len(steps) <= 5, idx, "steps needs 2 to 5 steps")
+        for st in steps:
+            _text(st.get("text"), idx, "step text", 44)
+            _timed(st, idx, narr, "step")
+    elif kind == "reveal":
+        _need((sc.get("visual") or {}).get("type") == "flux", idx, "reveal works on a flux scene (it reveals its picture)")
+        hs = r.get("highlights") or []
+        _need(1 <= len(hs) <= 3, idx, "reveal needs 1 to 3 highlights")
+        for h in hs:
+            _text(h.get("text"), idx, "highlight text", 28)
+            _pt(h.get("point"), idx, "highlight point", 0.1, 0.9)
+            _timed(h, idx, narr, "highlight")
+
+
+# ---------------------------------------------------------------- mode
+
+def mode(cfg, item):
+    if os.environ.get("REMOTION_TEST", "").lower() == "true" and is_test(item):
+        return "mixed"
+    m = str((cfg or {}).get("renderer", "classic")).strip().lower()
+    return m if m in ("classic", "mixed") else "classic"
+
+
+def wanted(s, cfg, item):
+    if mode(cfg, item) != "mixed":
+        return False
+    if s["format"] != "short":
+        return False  # phase 1: Shorts only; long videos stay classic
+    return any(sc.get("remotion") for sc in s["scenes"])
+
+
+# ---------------------------------------------------------------- props
+
+def pick_layout(item, index, block):
+    if block.get("layout") in ("A", "B"):
+        return block["layout"]
+    return "A" if zlib.crc32(f"{item}:{index}".encode()) % 2 == 0 else "B"
+
+
+def _when(el, words, k, count, dur, start=0.3):
+    if el.get("cue") is not None:
+        t = motion.cue_time(el["cue"], words)
+        if t is not None:
+            return round(max(0.0, t), 3)
+    if el.get("start") is not None:
+        return float(el["start"])
+    span = dur * 0.6
+    return round(start + (span * k / max(1, count - 1) if count > 1 else 0.0), 3)
+
+
+def scene_props(item, s, sc, index, words, dur, frames, image=None):
+    """Remotion props for one scene. words: [{text, start}] with start in seconds from the scene start."""
+    r = sc["remotion"]
+    kind = r["scene"]
+    W, H = FORMATS[s["format"]]["w"], FORMATS[s["format"]]["h"]
+    spec = {}
+    if r.get("title"):
+        spec["title"] = r["title"]
+        t = motion.cue_time(r["title_cue"], words) if r.get("title_cue") else None
+        spec["title_t"] = round(t, 3) if t is not None else 0.1
+
+    def timed(lst):
+        return [dict({k: v for k, v in el.items() if k not in ("cue", "start")}, t=_when(el, words, k, len(lst), dur))
+                for k, el in enumerate(lst)]
+
+    if kind == "number":
+        spec.update(value=str(r["value"]), t=_when(r, words, 0, 1, dur))
+        for k in ("count", "note", "color"):
+            if r.get(k) is not None:
+                spec[k] = r[k]
+        if r.get("note") is not None:
+            spec["note_t"] = round(spec["t"] + 1.2, 3)
+    elif kind == "bars":
+        spec.update(bars=timed(r["bars"]))
+        for k in ("unit", "max"):
+            if r.get(k) is not None:
+                spec[k] = r[k]
+    elif kind == "thermo":
+        spec.update(items=timed(r["items"]), min=r["min"], max=r["max"])
+        if r.get("unit"):
+            spec["unit"] = r["unit"]
+    elif kind == "cycle":
+        spec.update(parts=timed(r["parts"]), links=timed(r["links"]))
+    elif kind == "steps":
+        spec.update(steps=timed(r["steps"]))
+    elif kind == "reveal":
+        spec.update(image=image, highlights=timed(r["highlights"]))
+    return {"kind": kind, "layout": pick_layout(item, index, r), "width": W, "height": H, "frames": int(frames),
+            "seed": f"{item}:{index}", "pillar": s.get("pillar") or "", "spec": spec}
+
+
+def plan(item, s, tts, d):
+    """One job entry per Remotion scene: (index, frames, props, plate source or None)."""
+    segs, _ = timeline(s, tts)
+    out = []
+    for g in segs:
+        if g["kind"] != "scene":
+            continue
+        sc = s["scenes"][g["index"] - 1]
+        if not sc.get("remotion"):
+            continue
+        f0, f1 = round(g["start"] * FPS), round((g["start"] + g["duration"]) * FPS)
+        words = [dict(w, start=w["start"] - g["start"]) for w in g["words"]]
+        plate = None
+        if sc["remotion"]["scene"] == "reveal":
+            for name in (f"scene_{g['index']:02d}_plate.png", f"scene_{g['index']:02d}.png"):
+                if (d / "images" / name).exists():
+                    plate = d / "images" / name
+                    break
+            if plate is None:
+                log(f"{item}: scene {g['index']}: no picture for the reveal, classic picture used")
+                continue
+        image = f"plate_{g['index']:02d}.png" if plate else None
+        out.append((g["index"], f1 - f0, scene_props(item, s, sc, g["index"], words, g["duration"], f1 - f0, image), plate))
+    return out
+
+
+# ---------------------------------------------------------------- render
+
+def frame_count(path):
+    p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames", "-show_entries",
+                        "stream=nb_read_frames", "-of", "csv=p=0", str(path)], capture_output=True, text=True)
+    try:
+        return int(p.stdout.strip())
+    except ValueError:
+        return -1
+
+
+def normalise(src, dst, frames, log_path):
+    """Same encoding as assemble.segment_video, so the concat step treats it like any other segment."""
+    with open(log_path, "a") as lf:
+        subprocess.run(["ffmpeg", "-hide_banner", "-nostdin", "-y", "-i", str(src), "-vf",
+                        "fps=30,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-frames:v", str(frames),
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "12", "-colorspace", "bt709",
+                        "-color_primaries", "bt709", "-color_trc", "bt709", "-video_track_timescale", "15360", "-an",
+                        str(dst)], stdout=lf, stderr=lf, check=True)
+
+
+def render(item):
+    d = item_dir(item)
+    s = load_item_script(item)
+    cfg = read_json(d / "config.json") if (d / "config.json").exists() else {}
+    rd = d / "remotion"
+    if rd.exists():
+        shutil.rmtree(rd)
+    rd.mkdir()
+    write_json(rd / "remotion.json", {"scenes": {}})
+    if not wanted(s, cfg, item):
+        log(f"{item}: remotion: not used (renderer {mode(cfg, item)}, format {s['format']})")
+        return
+    if not (REMOTION_DIR / "node_modules").exists():
+        raise PipelineError("remotion packages are not installed; classic pictures used")
+    jobs = plan(item, s, read_json(d / "tts.json"), d)
+    if not jobs:
+        log(f"{item}: remotion: no scenes to render")
+        return
+    from pipeline.images import background
+    pub = rd / "public"
+    pub.mkdir()
+    for f in FONTS.glob("Inter-*.otf"):
+        shutil.copy(f, pub / f.name)
+    fmt = FORMATS[s["format"]]
+    background(fmt["w"], fmt["h"]).save(pub / "bg.png")
+    raw, clips = rd / "raw", rd / "clips"
+    raw.mkdir()
+    clips.mkdir()
+    entries = []
+    for index, frames, props, plate in jobs:
+        if plate is not None:
+            shutil.copy(plate, pub / props["spec"]["image"])
+        entries.append({"out": str(raw / f"scene_{index:02d}.mp4"), "props": props})
+    write_json(rd / "job.json", {"public_dir": str(pub), "scenes": entries})
+    t0 = time.time()
+    p = subprocess.run(["node", str(REMOTION_DIR / "render.mjs"), str(rd / "job.json"), str(rd / "results.json")],
+                       cwd=REMOTION_DIR, capture_output=True, text=True, timeout=3600)
+    for line in p.stdout.splitlines():
+        if line.startswith("remotion:"):
+            log(f"{item}: {line}")
+    if p.returncode != 0:
+        (rd / "node.log").write_text(p.stdout[-4000:] + "\n" + p.stderr[-4000:])
+        raise PipelineError(f"remotion render exited {p.returncode}; classic pictures used")
+    done = {}
+    for index, frames, props, _ in jobs:
+        src = raw / f"scene_{index:02d}.mp4"
+        if not src.exists():
+            continue
+        dst = clips / f"scene_{index:02d}.mp4"
+        normalise(src, dst, frames, rd / "ffmpeg.log")
+        n = frame_count(dst)
+        if n == frames:
+            done[str(index)] = f"clips/{dst.name}"
+        else:
+            log(f"{item}: remotion: scene {index} has {n} frames, needs {frames}; classic picture used")
+    write_json(rd / "remotion.json", {"scenes": done, "seconds": round(time.time() - t0, 1),
+                                      "layouts": {str(i): pr["kind"] + "/" + pr["layout"] for i, _, pr, _ in jobs}})
+    log(f"{item}: remotion: {len(done)} of {len(jobs)} scenes ready in {time.time() - t0:.1f} s")
+
+
+def clip_for(d, index):
+    """The Remotion clip for a scene, or None (classic picture)."""
+    f = d / "remotion" / "remotion.json"
+    if not f.exists():
+        return None
+    rel = read_json(f).get("scenes", {}).get(str(index))
+    p = d / "remotion" / rel if rel else None
+    return p if p and p.exists() else None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("item")
+    ap.add_argument("--want", action="store_true", help="only say whether this item needs Remotion")
+    ap.add_argument("--github-output", default="")
+    a = ap.parse_args()
+    if a.want:
+        d = item_dir(a.item)
+        s = load_item_script(a.item)
+        cfg = read_json(d / "config.json") if (d / "config.json").exists() else {}
+        w = wanted(s, cfg, a.item)
+        log(f"{a.item}: remotion wanted={str(w).lower()} (renderer {mode(cfg, a.item)})")
+        if a.github_output:
+            with open(a.github_output, "a") as fh:
+                fh.write(f"want={str(w).lower()}\n")
+        return
+    try:
+        render(a.item)
+    except (PipelineError, subprocess.SubprocessError, OSError) as e:
+        d = item_dir(a.item)
+        (d / "remotion").mkdir(exist_ok=True)
+        write_json(d / "remotion" / "remotion.json", {"scenes": {}, "error": str(e)[:200]})
+        print("remotion scenes skipped:", e)
+        sys.exit(0)  # never stops the render: every scene falls back to its classic picture
+
+
+if __name__ == "__main__":
+    main()
