@@ -2,7 +2,8 @@
 
 Hard fails (exit 1): wrong size/fps/codec, missing audio, loudness off by more than 1 LU,
 true peak above -1.0 dBTP, Short over 60 s with music or over 90 s for Reels, Short under 3 s,
-captions missing for a format that burns them, title/description limits.
+captions missing for a format that burns them, title/description limits, a black first frame
+(platforms use it as the cover).
 Long videos must be at least 8 minutes (owner's rule, 13 Dec 2026); TEST- items only get a warning.
 Writes work/ITEM/qc.json; prints only numbers and pass/fail.
 """
@@ -11,6 +12,7 @@ import re
 import subprocess
 import sys
 
+from pipeline import cover
 from pipeline.common import FORMATS, PipelineError, item_dir, load_item_script, log, read_json, write_json
 
 TARGET, TOL, MAX_TP = -14.0, 1.0, -1.0
@@ -50,6 +52,9 @@ def check_file(path, fmt, role, has_music, is_test=False):
         errs.append(f"frame rate {v[0]['r_frame_rate']}")
     if not a or a[0]["codec_name"] != "aac" or int(a[0]["sample_rate"]) != 48000 or a[0]["channels"] != 2:
         errs.append("audio must be AAC 48 kHz stereo")
+    y0 = cover.first_frame_luma(path)
+    if cover.is_black(y0):
+        (warns if is_test else errs).append(f"first frame is black (luma {y0:.0f}); it becomes the cover")
     lufs, tp = loudness(path)
     if abs(lufs - TARGET) > TOL:
         errs.append(f"loudness {lufs} LUFS")

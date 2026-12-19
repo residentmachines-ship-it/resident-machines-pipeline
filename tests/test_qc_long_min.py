@@ -18,6 +18,7 @@ def fake_probe(dur):
 def run(monkeypatch, dur, is_test=False):
     monkeypatch.setattr(qc, "probe", fake_probe(dur))
     monkeypatch.setattr(qc, "loudness", lambda path: (-14.0, -1.5))
+    monkeypatch.setattr(qc.cover, "first_frame_luma", lambda path: 46.0)
     return qc.check_file(Path("youtube.mp4"), "long_video", "youtube", True, is_test=is_test)
 
 

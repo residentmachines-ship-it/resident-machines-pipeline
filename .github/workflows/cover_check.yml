@@ -1,0 +1,68 @@
+# cover_check.yml - checks the cover of every posted video on YouTube, Facebook and Instagram. Run by hand.
+# Read only unless fix_items is filled in: then, for those items only, it sets the Facebook Reel
+# thumbnail to the picked cover frame and the YouTube thumbnail of long videos. It never posts a
+# video, never deletes anything and never writes to the calendar. Instagram covers of posted Reels
+# cannot be changed through the API; the log says how to change them in the app.
+
+name: cover-check
+
+on:
+  workflow_dispatch:
+    inputs:
+      fix_items:
+        description: "Leave empty to only check. Items whose covers to fix, e.g. RM-S001,RM-S002,RM-L001"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish             # never runs at the same time as publish
+  cancel-in-progress: false
+
+env:
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  cover-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    if: ${{ vars.PIPELINE_STATUS != 'PAUSED' }}
+    env:
+      WORK_DIR: ${{ github.workspace }}/work
+      GOOGLE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+      GOOGLE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+      CALENDAR_SHEET_ID: ${{ vars.CALENDAR_SHEET_ID }}
+      CONFIG_FILE_ID: ${{ vars.CONFIG_FILE_ID }}
+      DRIVE_ROOT_ID: ${{ vars.DRIVE_ROOT_ID }}
+      PIPELINE_STATUS_VAR: ${{ vars.PIPELINE_STATUS }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements-guard.txt
+            requirements-publish.txt
+      - run: pip install -q -r requirements-guard.txt -r requirements-publish.txt
+      - name: ffmpeg (measures cover brightness, picks the cover frame)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+
+      - name: Check covers (and fix the listed items, if any)
+        env:
+          FIX_ITEMS: ${{ inputs.fix_items }}
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python -m pipeline.cover_check --fix "$FIX_ITEMS"
+
+      - name: Wipe local media
+        if: always()
+        run: rm -rf "$WORK_DIR"

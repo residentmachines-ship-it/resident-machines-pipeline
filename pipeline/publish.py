@@ -20,6 +20,10 @@ Instagram: Reels, resumable upload, published at the slot (the API has no schedu
            runs when the slot is at most 60 minutes away and waits for it. If the account cannot use
            resumable uploads, the video goes briefly to a public GitHub release asset (deleted
            afterwards by cleanup_release_assets.py).
+Covers:    the cover frame is picked from the approved Meta video (cover.py: the first frame from 1 s on that
+           is not black). Instagram gets it as thumb_offset; Facebook gets it as the Reel's preferred
+           thumbnail after the upload (best effort: the Reel is posted even if the thumbnail call fails).
+           YouTube Shorts keep YouTube's own frame pick; long videos keep their approved thumbnail.
 --dry-run (default for manual runs) reads everything, checks everything and writes nothing.
 """
 import argparse
@@ -30,7 +34,7 @@ import sys
 import time
 from pathlib import Path
 
-from pipeline import meta_api, metadata
+from pipeline import cover, meta_api, metadata
 from pipeline.common import (PLATFORM_KEYS, UTC, WORK, Calendar, Drive, PipelineError, check_id, iso, load_config,
                              log, now_utc, parse_time, paused, platforms_of, sha256_file)
 from pipeline.guard import IG_LATE_GRACE, approval_ok, platform_done_or_blocked
@@ -149,13 +153,40 @@ def post_facebook(meta, files, slot, now, page_id):
     r = meta_api.post(f"{page_id}/video_reels", **finish)
     if not r.get("success", True):
         raise PipelineError("Facebook did not accept the Reel")
+    if files.get("cover"):
+        set_facebook_cover(vid, files["cover"])
     return vid, state
+
+
+def set_facebook_cover(vid, jpg, tries=6, every=20):
+    """Preferred thumbnail for a Facebook video. Facebook may still be processing the upload, so it is
+    tried a few times; a failure is logged and never fails the post (the video is already up)."""
+    last = None
+    for n in range(tries):
+        try:
+            meta_api.post_file(f"{vid}/thumbnails", "source", jpg, is_preferred="true")
+            log(f"Facebook cover set for video {vid}")
+            return True
+        except PipelineError as e:
+            last = e
+            if n + 1 < tries:
+                time.sleep(every)
+    log(f"Facebook cover not set for video {vid} ({last}); set it by hand in Meta Business Suite")
+    return False
+
+
+def with_cover(params, m):
+    """Instagram thumb_offset (ms) for the picked cover frame; without it Instagram uses frame 0."""
+    if m.get("_cover_ms") is not None:
+        params["thumb_offset"] = str(int(m["_cover_ms"]))
+    return params
 
 
 # ---------------------------------------------------------------- Instagram Reels
 
 def ig_container_resumable(ig_user, m, path):
-    params = {"media_type": "REELS", "upload_type": "resumable", "caption": m["caption"], "share_to_feed": "true"}
+    params = with_cover({"media_type": "REELS", "upload_type": "resumable", "caption": m["caption"],
+                         "share_to_feed": "true"}, m)
     if m.get("is_ai_generated"):
         params["is_ai_generated"] = "true"
     c = meta_api.post(f"{ig_user}/media", **params)
@@ -182,8 +213,8 @@ def ig_container_from_release(ig_user, m, path, item):
                           headers={**h, "Content-Type": "video/mp4"})
     if a.status_code >= 300:
         raise PipelineError(f"could not upload temporary asset ({a.status_code})")
-    params = {"media_type": "REELS", "video_url": a.json()["browser_download_url"], "caption": m["caption"],
-              "share_to_feed": "true"}
+    params = with_cover({"media_type": "REELS", "video_url": a.json()["browser_download_url"],
+                         "caption": m["caption"], "share_to_feed": "true"}, m)
     if m.get("is_ai_generated"):
         params["is_ai_generated"] = "true"
     return meta_api.post(f"{ig_user}/media", **params)["id"]
@@ -246,7 +277,22 @@ def fetch_files(drive, row, item):
         files["meta"] = files["youtube"]
     if row.get("thumbnail_file_id"):
         files["thumbnail"] = drive.download(row["thumbnail_file_id"], d / "thumbnail.jpg")
+    add_cover(meta, files, d)
     return meta, files
+
+
+def add_cover(meta, files, d):
+    """Cover frame for Facebook and Instagram, from the approved Meta video. Never blocks a post."""
+    if meta.get("format") != "short":
+        return
+    try:
+        t, jpg = cover.make(files["meta"], d / "cover.jpg", meta.get("cover_at"))
+    except (PipelineError, OSError) as e:
+        log(f"{meta.get('id')}: cover not picked ({e}); platforms will use the first frame")
+        return
+    files["cover"] = jpg
+    meta.setdefault("meta", {})["_cover_ms"] = int(round(t * 1000))
+    log(f"{meta.get('id')}: cover frame at {t:.1f}s")
 
 
 def main():

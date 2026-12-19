@@ -9,7 +9,8 @@ Outputs in work/ITEM/out/:
 Picture: Remotion kit clips for scenes with a remotion: block when renderer is mixed (remotion_scenes.py),
 slow Ken Burns move on FLUX scenes, still cards, animated labels/arrows/flow on cutaway and
 diagram scenes (motion.py, drawn frame by frame with Pillow and piped to FFmpeg), burned captions (current word in amber),
-0.3 s fade in/out. Music is looped to length, faded, and ducked under the voice with a sidechain
+no fade-in (the first frame is the real picture, so covers and previews never
+show black), 0.3 s fade-out at the end. Music is looped to length, faded, and ducked under the voice with a sidechain
 compressor before the two-pass loudness step.
 Nothing from the script is printed; FFmpeg output goes to work/ITEM/ffmpeg.log.
 """
@@ -191,7 +192,8 @@ def main():
     vf = []
     if s.get("burn_captions", True) and (d / "captions.ass").exists():
         vf.append(f"subtitles=filename='{esc(d / 'captions.ass')}':fontsdir='{esc(FONTS)}'")
-    vf.append(f"fade=t=in:st=0:d=0.3,fade=t=out:st={n_total / FPS - 0.3:.3f}:d=0.3")
+    # no fade-in: Instagram and Facebook use the first frame as the cover by default (black tiles, 19 Dec 2026)
+    vf.append(f"fade=t=out:st={n_total / FPS - 0.3:.3f}:d=0.3")
     vf.append("format=yuv420p")
     picture = d / "audio" / "picture.mp4"
     ff(["-f", "concat", "-safe", "0", "-i", str(d / "segments" / "list.txt"), "-vf", ",".join(vf),

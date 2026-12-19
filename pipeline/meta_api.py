@@ -77,6 +77,12 @@ def post(path, **data):
     return _do("POST", f"{GRAPH}/{path}", data=data)
 
 
+def post_file(path, field, file_path, **data):
+    """Multipart POST with one file (for example a video thumbnail)."""
+    with open(file_path, "rb") as f:
+        return _do("POST", f"{GRAPH}/{path}", data=data, files={field: (os.path.basename(str(file_path)), f, "image/jpeg")})
+
+
 def upload_binary(url, path):
     """rupload.facebook.com upload, used by Reels on Facebook and Instagram resumable uploads."""
     size = os.path.getsize(path)

@@ -49,6 +49,8 @@ jobs:
             requirements-guard.txt
             requirements-publish.txt
       - run: pip install -q -r requirements-guard.txt -r requirements-publish.txt
+      - name: ffmpeg (cover frame, as in publish)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
 
       - name: Post to Instagram now
         env:
