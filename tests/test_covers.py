@@ -57,6 +57,14 @@ class PickCover(unittest.TestCase):
                         "-frames:v", "1", "-pix_fmt", "yuvj420p", str(blk)], check=True)
         self.assertTrue(cover.is_black(cover.luma_at(blk, 0.0)))
 
+    def test_reads_a_downloaded_photo_jpeg(self):
+        # a real-size cover JPEG, as a platform serves it
+        v = make_video(self.d / "big.mp4", False)
+        src = self.d / "big.jpg"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", "1", "-i", str(v), "-vf", "scale=1080:1920",
+                        "-frames:v", "1", "-q:v", "2", str(src)], check=True)
+        self.assertFalse(cover.is_black(cover.luma_at(src, 0.0)))
+
     def test_black_override_falls_back(self):
         v = make_video(self.d / "fade3.mp4", True)
         self.assertEqual(cover.pick(v, override=0.0), 1.0)
