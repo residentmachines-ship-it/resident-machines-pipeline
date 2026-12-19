@@ -46,6 +46,17 @@ class PickCover(unittest.TestCase):
         self.assertTrue(jpg.exists() and jpg.stat().st_size > 0)
         self.assertFalse(cover.is_black(cover.luma_at(jpg, 0.0)))
 
+    def test_reads_full_range_jpeg(self):
+        # platform covers are full-range JPEGs (yuvj420p); signalstats needs them converted first
+        jpg = self.d / "full.jpg"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=0x1b2a4a:s=320x568",
+                        "-frames:v", "1", "-pix_fmt", "yuvj420p", str(jpg)], check=True)
+        self.assertFalse(cover.is_black(cover.luma_at(jpg, 0.0)))
+        blk = self.d / "black.jpg"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=320x568",
+                        "-frames:v", "1", "-pix_fmt", "yuvj420p", str(blk)], check=True)
+        self.assertTrue(cover.is_black(cover.luma_at(blk, 0.0)))
+
     def test_black_override_falls_back(self):
         v = make_video(self.d / "fade3.mp4", True)
         self.assertEqual(cover.pick(v, override=0.0), 1.0)

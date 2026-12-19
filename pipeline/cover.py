@@ -20,7 +20,7 @@ BLACK_Y = 20.0                       # mean luma in TV range: pure black is 16
 def luma_at(video, t):
     """Mean luma (0-255, TV range) of the frame at t seconds."""
     p = subprocess.run(["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-ss", f"{t:.3f}", "-i",
-                        str(video), "-frames:v", "1", "-vf", "signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-",
+                        str(video), "-frames:v", "1", "-vf", "format=yuv420p,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-",
                         "-f", "null", "-"], capture_output=True, text=True)
     m = re.search(r"YAVG=([\d.]+)", p.stdout + p.stderr)
     if p.returncode or not m:
