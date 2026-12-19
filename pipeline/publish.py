@@ -11,7 +11,10 @@ moment the platform returns it. A failed or interrupted upload stays FAILED unti
 platform. Publishing is never retried automatically.
 
 YouTube:   private upload with publishAt = slot (category, language en, made_for_kids false,
-           containsSyntheticMedia from the approved metadata), thumbnail for long videos.
+           containsSyntheticMedia true), thumbnail for long videos.
+AI label:  always on, on all three platforms (owner decision, 19 Dec 2026), also for videos approved
+           earlier with the label off. Only the label is added; the approved video, title, description
+           and caption are posted exactly as approved.
 Facebook:  Reels API, scheduled for the slot when it is at least 15 minutes away.
 Instagram: Reels, resumable upload, published at the slot (the API has no scheduling), so it only
            runs when the slot is at most 60 minutes away and waits for it. If the account cannot use
@@ -218,6 +221,13 @@ def post_instagram(meta, files, slot, ig_user, item, dry):
 
 # ---------------------------------------------------------------- main
 
+def with_ai_label(meta):
+    """The AI label on every platform, whatever the approved metadata says (see AI label above)."""
+    meta.setdefault("youtube", {})["containsSyntheticMedia"] = True
+    meta.setdefault("meta", {})["is_ai_generated"] = True
+    return meta
+
+
 def fetch_files(drive, row, item):
     d = WORK / "publish" / item
     d.mkdir(parents=True, exist_ok=True)
@@ -226,6 +236,7 @@ def fetch_files(drive, row, item):
         raise PipelineError("metadata.json belongs to another item")
     if not metadata.has_safety_line(meta):
         raise PipelineError("approved description or caption is missing the safety line")
+    with_ai_label(meta)
     files = {"youtube": drive.download(row["preview_youtube_file_id"], d / "youtube.mp4")}
     if row.get("preview_meta_file_id") and row["preview_meta_file_id"] != row["preview_youtube_file_id"]:
         files["meta"] = drive.download(row["preview_meta_file_id"], d / "meta.mp4")

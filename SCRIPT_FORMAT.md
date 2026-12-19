@@ -14,7 +14,7 @@ pillar: "60-Second Machine"    # series tag shown in mint on cards and thumbnail
 tags: [refrigerator, how it works]
 playlist: inside-box           # optional YouTube playlist: heat-air, inside-box, power or water (playlists.yaml);
                                # left out, the video goes in the playlist its title and tags match best
-ai_disclosure: true            # YouTube containsSyntheticMedia + Meta is_ai_generated (calendar column wins)
+ai_disclosure: true            # the AI label is now always on (owner, 19 Dec 2026); kept for the autopilot check
 safety_line: true              # required: "This explains how it works. For repairs, call a licensed professional."
                                # goes on every video (description, caption, end card); false is rejected
 speed: 1.0                     # voice speed, 0.7 to 1.3

@@ -18,8 +18,17 @@ def _bool(v, default=None):
     return str(v).strip().lower() in ("yes", "true", "1", "y")
 
 
+# Owner decision, 19 Dec 2026: the AI label goes on every video on every platform. The pictures are made
+# with FLUX and Shorts use an AI voice. YouTube (blog, 27 May 2026) and Instagram (2 Dec 2026) say the label
+# itself does not change recommendations; Instagram limits reach for realistic AI posts WITHOUT it.
+AI_LABEL_ALWAYS = True
+
+
 def ai_disclosure(script, row=None):
-    """containsSyntheticMedia / is_ai_generated. Calendar column wins over the script; one must be set."""
+    """containsSyntheticMedia / is_ai_generated. Always True while AI_LABEL_ALWAYS is set; otherwise the
+    calendar column wins over the script and one must be set."""
+    if AI_LABEL_ALWAYS:
+        return True
     v = _bool((row or {}).get("ai_disclosure"), None)
     if v is None:
         v = _bool(script.get("ai_disclosure"), None)

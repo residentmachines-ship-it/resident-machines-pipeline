@@ -33,7 +33,8 @@ Everything here follows the Autonomous Media CEO manual (Sections 4, 6, 7, 9, 10
 | qc.py | format, length, loudness and true-peak checks |
 | metadata.py | builds the exact title, description and captions saved as metadata.json |
 | upload_preview.py | Drive preview folder + calendar RENDERED |
-| publish.py | YouTube (private + publishAt), Facebook Reels (scheduled), Instagram Reels (at the slot) |
+| publish.py | YouTube (private + publishAt), Facebook Reels (scheduled), Instagram Reels (at the slot); AI label always on |
+| ai_label_fix.py | one-off (`ai_label_fix.yml`, by hand): turns the YouTube AI label on for videos already uploaded |
 | playlists.py | creates the series playlists and adds public videos to them (script `playlist:` field, else keywords) |
 | meta_token_health.py | Page token validity, expiry and permissions |
 | mark_failed.py | FAILED status with the failed step; interrupted uploads never retry |
