@@ -231,3 +231,35 @@ class IntakeFlow(unittest.TestCase):
         self.assertEqual(len(drive.uploaded), 3)
         autopilot.step_intake(cal, drive, inbox, CFG, dry=False)   # second run does nothing new
         self.assertEqual(len(cal.rows), 3)
+
+
+class HeartbeatTest(unittest.TestCase):
+    """The heartbeat must not depend on a run landing in one exact UTC hour."""
+
+    def test_due_without_any_heartbeat(self):
+        self.assertTrue(autopilot.heartbeat_due(None, NOW))
+
+    def test_not_due_soon_after_one(self):
+        self.assertFalse(autopilot.heartbeat_due(NOW - dt.timedelta(hours=3), NOW))
+
+    def test_due_after_20_hours_at_any_hour(self):
+        late = dt.datetime(2026, 12, 28, 1, 25, tzinfo=UTC)   # the 00:20 run started late, as GitHub does
+        self.assertTrue(autopilot.heartbeat_due(late - dt.timedelta(hours=21), late))
+
+    def test_writes_once_when_due(self):
+        class Cal:
+            def __init__(self, last):
+                self.last, self.lines = last, []
+
+            def last_log_time(self, wf, result):
+                return self.last
+
+            def log(self, *a):
+                self.lines.append(a)
+
+        c = Cal(None)
+        autopilot.heartbeat(c)
+        self.assertEqual(c.lines, [("autopilot", "-", "HEARTBEAT", "daily")])
+        c = Cal(autopilot.now_utc() - dt.timedelta(hours=1))
+        autopilot.heartbeat(c)
+        self.assertEqual(c.lines, [])

@@ -430,6 +430,25 @@ class Calendar:
             insertDataOption="INSERT_ROWS", body={"values": values}).execute())
         self.reload()
 
+    def last_log_time(self, workflow, result):
+        """Time of the newest run_log line for this workflow and result, or None (also when the tab is missing)."""
+        try:
+            rows = _retry(lambda: self.svc.spreadsheets().values().get(
+                spreadsheetId=self.sid, range=f"{self.LOG_TAB}!A2:E").execute()).get("values", [])
+        except Exception as e:  # a missing tab or a read error just means "no line found"
+            log("run_log read failed:", type(e).__name__)
+            return None
+        best = None
+        for r in rows:
+            if len(r) >= 5 and r[1].strip() == workflow and r[4].strip() == result:
+                try:
+                    t = parse_time(r[0])
+                except Exception:
+                    continue
+                if best is None or t > best:
+                    best = t
+        return best
+
     def log(self, workflow, item, result, detail=""):
         """Append one line to the run_log tab (created if missing). Never put script text here."""
         try:

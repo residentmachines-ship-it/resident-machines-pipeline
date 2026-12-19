@@ -628,6 +628,22 @@ def step_keepalive(dry):
                 gh("PUT", f"/actions/workflows/{w['id']}/enable")
 
 
+HEARTBEAT_EVERY = dt.timedelta(hours=20)
+
+
+def heartbeat_due(last, now):
+    """GitHub starts hourly runs late or skips some (it skipped every 00:xx UTC run so far), so the heartbeat
+    is not tied to one hour: it is written whenever the newest one is 20 hours old or more. The daily check
+    routine warns after 26 hours without one, which leaves room for a few skipped runs."""
+    return last is None or now - last >= HEARTBEAT_EVERY
+
+
+def heartbeat(cal):
+    now = now_utc()
+    if heartbeat_due(cal.last_log_time("autopilot", "HEARTBEAT"), now):
+        cal.log("autopilot", "-", "HEARTBEAT", "daily")   # the daily check routine warns if this goes quiet
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
@@ -646,8 +662,8 @@ def main():
     if not a.dry_run:
         cal.ensure_columns(CALENDAR_COLUMNS)
     inbox = Inbox(drive, cfg)
-    if now_utc().hour == 0 and not a.dry_run:
-        cal.log("autopilot", "-", "HEARTBEAT", "daily")   # the daily check routine warns if this goes quiet
+    if not a.dry_run:
+        heartbeat(cal)
     for name, fn in (("intake", lambda: step_intake(cal, drive, inbox, cfg, a.dry_run)),
                      ("voice", lambda: step_voice(cal, drive, inbox, cfg, a.dry_run)),
                      ("ai voice", lambda: step_ai_voice(cal, inbox, a.dry_run)),
