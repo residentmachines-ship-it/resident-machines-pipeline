@@ -173,7 +173,13 @@ def validate_script(s):
         motion.validate_scene(sc, i + 1, s["format"])
         if sc.get("remotion") is not None:  # optional Remotion kit scene (renderer: mixed)
             from pipeline import remotion_scenes
-            remotion_scenes.validate_block(sc, i + 1, s["format"])
+            try:
+                remotion_scenes.validate_block(sc, i + 1, s["format"])
+            except PipelineError as e:
+                # never reject a video for its optional Remotion block: drop the block, keep the classic visual
+                sc.pop("remotion", None)
+                s.setdefault("_remotion_dropped", []).append(str(e))
+                log(f"remotion block dropped, classic visual kept: {e}")
     if not any((sc.get("narration") or "").strip() for sc in s["scenes"]):
         raise PipelineError("script has no narration")
 

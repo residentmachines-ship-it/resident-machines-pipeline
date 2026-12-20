@@ -91,7 +91,7 @@ def lines(script):
 
 
 def structure(script):
-    """Scene-by-scene layout: visual type plus whether labels/arrows/flow are used."""
+    """Scene-by-scene layout: visual type, whether labels/arrows/flow are used, and the Remotion kit scene if any."""
     out = []
     for sc in script.get("scenes") or []:
         v = (sc.get("visual") or {})
@@ -99,7 +99,9 @@ def structure(script):
         if t == "flux":
             t += ":" + str(v.get("style", "cutaway"))
         extras = "".join(k[0] for k in ("labels", "arrows", "flow") if sc.get(k))
-        out.append(f"{t}{'+' + extras if extras else ''}")
+        r = sc.get("remotion") if isinstance(sc.get("remotion"), dict) else None
+        kit = f">{r.get('scene')}" if r and r.get("scene") else ""
+        out.append(f"{t}{'+' + extras if extras else ''}{kit}")
     return out
 
 

@@ -32,11 +32,14 @@ class ValidateTest(unittest.TestCase):
         for sc in load_script(EX)["scenes"]:
             self.assertIn(sc["visual"]["type"], ("flux", "card", "diagram"))
 
-    def _bad(self, change):
+    def _bad(self, change, scene=None):
+        """A bad remotion block never rejects the script: it is dropped and the classic visual stays."""
         s = load_script(EX)
         change(s)
-        with self.assertRaises(PipelineError):
-            validate_script(s)
+        before = sum(1 for sc in s["scenes"] if sc.get("remotion"))
+        validate_script(s)
+        self.assertEqual(sum(1 for sc in s["scenes"] if sc.get("remotion")), before - 1)
+        self.assertEqual(len(s["_remotion_dropped"]), 1)
 
     def test_unknown_kind(self):
         self._bad(lambda s: s["scenes"][0]["remotion"].update(scene="sparkles"))
@@ -56,6 +59,17 @@ class ValidateTest(unittest.TestCase):
 
     def test_too_many_steps(self):
         self._bad(lambda s: s["scenes"][3]["remotion"].update(steps=[{"text": f"Step {k}"} for k in range(6)]))
+
+
+class OriginalityTest(unittest.TestCase):
+    def test_kit_scene_counts_in_the_layout(self):
+        from pipeline import originality
+        s = load_script(EX)
+        plain = copy.deepcopy(s)
+        for sc in plain["scenes"]:
+            sc.pop("remotion", None)
+        self.assertIn("card>thermo", originality.structure(s))
+        self.assertNotEqual(originality.structure(s), originality.structure(plain))
 
 
 class ModeTest(unittest.TestCase):
