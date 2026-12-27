@@ -107,6 +107,8 @@ def intake_checks(script, body, file_item, cal_ids, compliance, cal_rows=None):
         speed = float(script.get("speed") or 1.0)
         if n < LONG_MIN_WORDS * speed:
             why.append(f"long video narration {n} words, about {n / (WPM * speed):.1f} min (need {LONG_MIN_WORDS}+ words, 8 min rule)")
+        from pipeline.long_openings import long_problems
+        why += long_problems(script)  # answer in the first 10 seconds, no slow intro
     c = (compliance or {}).get(sid) or {}
     if str(c.get("result", "")).upper() != "PASS":
         why.append("compliance audit: " + (f"FAIL ({str(c.get('reasons', ''))[:200]})"
@@ -140,6 +142,8 @@ def read_aloud_text(script):
         f"Read this aloud for the long video: {n} words, about {lo:.0f} to {hi:.0f} minutes at a relaxed pace.",
         "",
         "How to record",
+        "- Start straight in with the first line: no hello and no channel name. The first lines are the answer",
+        "  the Short promised, so say them with energy and without a pause before them.",
         "- Any phone voice recorder is fine. A quiet room, the phone about a hand's width from your mouth.",
         "- Read the words as written; the captions show this exact text. Numbers in brackets like [3] mark the",
         "  next part of the video: don't read them, just take a breath.",

@@ -150,3 +150,15 @@ closing line, title, thumbnail text and scene layout are compared with every ear
 rest of the batch; too close sends the item back. A batch also needs varied hook types (3 or fewer of one
 kind), varied Short layouts (2 or fewer the same) and 3+ pillars when it has 5+ Shorts. Long videos need
 1,350+ narration words (about 8.4 minutes; qc.py still fails anything under 8:00).
+
+## How a long video starts (autopilot intake checks)
+
+Viewers who arrive from a Short expect the answer that Short promised, straight away. An autopilot long
+video is sent back unless:
+- scene 1 is a narrated `flux` or `diagram` scene that shows and says the answer, never a card;
+- scene 1's narration is 28 words or fewer, about the first 10 seconds read aloud;
+- the first two scenes have no slow intro: no greeting, no "in this video", no "before we start",
+  no list of words to learn first, no ask to subscribe (an ask at the very end is fine);
+- `sting_after_scene` is 0 (no sting) or 3 or later;
+- nothing asks for comments, likes, shares or tags.
+After the opening, build the full explanation as before: 1,350+ narration words, 8 minutes minimum.
