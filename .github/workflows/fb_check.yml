@@ -1,0 +1,64 @@
+# fb_check.yml - reads whether each Facebook Reel is really live, from Facebook's own answer.
+# Read only on Facebook: it never posts, publishes, edits or deletes anything there.
+#  - Manual runs print a table in the log and write nothing (leave "write" unticked for a first look).
+#  - The daily run writes fb_status in the calendar (PUBLISHED, SCHEDULED, PROCESSING, NOT_LIVE, ERROR)
+#    and one run_log line for each Reel whose state changed, so the daily check can flag a Reel
+#    that is not live.
+
+name: fb-check
+
+on:
+  schedule:
+    - cron: "45 17 * * *"    # about 45 minutes after the 12:00 New York slot (winter), after publish
+  workflow_dispatch:
+    inputs:
+      write:
+        description: "Write the real state into the calendar (leave off to only look)"
+        type: boolean
+        default: false
+      item_ids:
+        description: "Only these ids, comma separated (empty = every Reel not yet confirmed live)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish             # never runs at the same time as publish
+  cancel-in-progress: false
+
+env:
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  fb-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: ${{ vars.PIPELINE_STATUS != 'PAUSED' }}
+    env:
+      GOOGLE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+      GOOGLE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+      CALENDAR_SHEET_ID: ${{ vars.CALENDAR_SHEET_ID }}
+      CONFIG_FILE_ID: ${{ vars.CONFIG_FILE_ID }}
+      DRIVE_ROOT_ID: ${{ vars.DRIVE_ROOT_ID }}
+      PIPELINE_STATUS_VAR: ${{ vars.PIPELINE_STATUS }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements-guard.txt
+            requirements-publish.txt
+      - run: pip install -q -r requirements-guard.txt -r requirements-publish.txt
+      - name: Read each Reel's state from Facebook (posts nothing)
+        env:
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          FB_CHECK_WRITE: ${{ github.event_name == 'schedule' && 'true' || (inputs.write && 'true' || 'false') }}
+          ITEM_IDS: ${{ inputs.item_ids }}
+        run: python -m pipeline.fb_check

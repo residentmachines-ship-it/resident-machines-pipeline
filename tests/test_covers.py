@@ -133,16 +133,17 @@ class Instagram(unittest.TestCase):
 class Facebook(unittest.TestCase):
     def post_fb(self, files, cover_ok=True):
         meta = {"meta": {"caption": "c", "title": "t"}}
-        slot = publish.now_utc() + dt.timedelta(hours=2)
+        slot = publish.now_utc() + dt.timedelta(minutes=5)
         with mock.patch.object(meta_api, "post", side_effect=[{"video_id": "V1"}, {"success": True}]), \
                 mock.patch.object(meta_api, "upload_binary"), \
+                mock.patch.object(publish.time, "sleep"), \
                 mock.patch.object(publish, "set_facebook_cover", return_value=cover_ok) as sc:
-            out = publish.post_facebook(meta, files, slot, publish.now_utc(), "PAGE")
+            out = publish.post_facebook(meta, files, slot, "PAGE")
         return out, sc
 
     def test_cover_set_after_upload(self):
         out, sc = self.post_fb({"meta": "f.mp4", "cover": "c.jpg"})
-        self.assertEqual(out, ("V1", "SCHEDULED"))
+        self.assertEqual(out, "V1")
         sc.assert_called_once_with("V1", "c.jpg")
 
     def test_no_cover_file_no_call(self):

@@ -15,7 +15,12 @@ YouTube:   private upload with publishAt = slot (category, language en, made_for
 AI label:  always on, on all three platforms (owner decision, 19 Dec 2026), also for videos approved
            earlier with the label off. Only the label is added; the approved video, title, description
            and caption are posted exactly as approved.
-Facebook:  Reels API, scheduled for the slot when it is at least 15 minutes away.
+Facebook:  Reels API, published AT the slot, like Instagram (no Facebook scheduling: scheduled Reels sat
+           at SCHEDULED with no plays, Dec 2026). It runs only when the slot is at most 60 minutes away,
+           uploads first, waits for the slot, then publishes. Right after, the Reel's real state is read
+           back from Facebook (fb_check.py) and written to fb_status: PUBLISHED only when Facebook says it
+           is live; PROCESSING, SCHEDULED, NOT_LIVE or ERROR otherwise, with Facebook's answer in run_log.
+           Instagram goes first and Facebook straight after, so both land within a few minutes of the slot.
 Instagram: Reels, resumable upload, published at the slot (the API has no scheduling), so it only
            runs when the slot is at most 60 minutes away and waits for it. If the account cannot use
            resumable uploads, the video goes briefly to a public GitHub release asset (deleted
@@ -34,13 +39,15 @@ import sys
 import time
 from pathlib import Path
 
-from pipeline import cover, meta_api, metadata
+from pipeline import cover, fb_check, meta_api, metadata
 from pipeline.common import (PLATFORM_KEYS, UTC, WORK, Calendar, Drive, PipelineError, check_id, iso, load_config,
                              log, now_utc, parse_time, paused, platforms_of, sha256_file)
 from pipeline.guard import IG_LATE_GRACE, approval_ok, platform_done_or_blocked
 
-FB_MIN_LEAD = dt.timedelta(minutes=15)
 IG_MAX_WAIT = dt.timedelta(minutes=60)
+FB_MAX_WAIT = IG_MAX_WAIT       # Facebook is published at the slot too
+FB_LATE_GRACE = IG_LATE_GRACE   # a Reel more than 30 minutes late waits for a human
+PLATFORM_ORDER = {"youtube": 0, "instagram": 1, "facebook": 2}
 DEFAULT_DAILY_CAPS = {"youtube": 6, "facebook": 25, "instagram": 25}
 
 
@@ -135,27 +142,38 @@ def post_youtube(meta, files, slot, now):
 
 # ---------------------------------------------------------------- Facebook Reels
 
-def post_facebook(meta, files, slot, now, page_id):
+def facebook_window(slot, now):
+    """Skip when the slot is more than 60 minutes away; fail when it was missed by more than 30."""
+    if slot - now > FB_MAX_WAIT:
+        raise Skip("Facebook slot more than 60 minutes away; a later run posts it")
+    if now - slot > FB_LATE_GRACE:
+        raise PipelineError("Facebook slot missed by more than 30 minutes")
+
+
+def post_facebook(meta, files, slot, page_id, dry=False):
+    """Uploads the Reel, waits for the slot, publishes it. Returns the video id."""
+    facebook_window(slot, now_utc())
+    if dry:
+        return None
     m = meta["meta"]
     start = meta_api.post(f"{page_id}/video_reels", upload_phase="start")
     vid = start["video_id"]
     meta_api.upload_binary(start.get("upload_url") or f"https://rupload.facebook.com/video-upload/{meta_api.VERSION}/{vid}",
                            files["meta"])
-    finish = {"upload_phase": "finish", "video_id": vid, "description": m["caption"], "title": m["title"]}
+    finish = {"upload_phase": "finish", "video_id": vid, "description": m["caption"], "title": m["title"],
+              "video_state": "PUBLISHED"}
     if m.get("is_ai_generated"):
         finish["is_ai_generated"] = "true"
-    if slot - now >= FB_MIN_LEAD:
-        finish.update(video_state="SCHEDULED", scheduled_publish_time=str(int(slot.timestamp())))
-        state = "SCHEDULED"
-    else:
-        finish["video_state"] = "PUBLISHED"
-        state = "PUBLISHED"
+    wait_s = (slot - now_utc()).total_seconds()
+    if wait_s > 0:
+        log(f"Facebook: waiting {int(wait_s)}s for the slot")
+        time.sleep(wait_s)
     r = meta_api.post(f"{page_id}/video_reels", **finish)
     if not r.get("success", True):
         raise PipelineError("Facebook did not accept the Reel")
     if files.get("cover"):
         set_facebook_cover(vid, files["cover"])
-    return vid, state
+    return vid
 
 
 def set_facebook_cover(vid, jpg, tries=6, every=20):
@@ -329,7 +347,7 @@ def main():
                 cal.log("publish", item, "BACK_TO_GATE3", str(e))
             continue
         slot = parse_time(row["slot"]).astimezone(UTC)
-        for p in platforms_of(row):
+        for p in sorted(platforms_of(row), key=lambda q: PLATFORM_ORDER.get(q, 9)):
             k = PLATFORM_KEYS[p]
             # every check again, right before this platform
             kill_switch(drive)
@@ -347,16 +365,18 @@ def main():
                 try:
                     if p == "instagram":
                         post_instagram(meta, files, slot, ch["instagram_user_id"], item, dry=True)
+                    elif p == "facebook":
+                        post_facebook(meta, files, slot, ch["facebook_page_id"], dry=True)
                     log(f"{item}: DRY RUN would post to {p} for slot {iso(slot)}")
                 except Skip as s:
                     log(f"{item}: {p}: {s}")
                 except PipelineError as e:
                     log(f"{item}: DRY RUN {p} would fail: {e}")
                 continue
-            if p == "instagram":
+            if p in ("instagram", "facebook"):
                 try:  # time checks first, so nothing is marked UPLOADING for a slot that is not due
                     if slot - now_utc() > IG_MAX_WAIT:
-                        raise Skip("Instagram slot more than 60 minutes away; a later run posts it")
+                        raise Skip(f"{p.capitalize()} slot more than 60 minutes away; a later run posts it")
                 except Skip as s:
                     log(f"{item}: {s}")
                     continue
@@ -367,9 +387,14 @@ def main():
                     vals = {"yt_post_id": vid, "yt_status": "SCHEDULED", "yt_posted_at": iso(now_utc())}
                     detail = f"scheduled {iso(at)}" + ("" if thumb_ok in (None, True) else ", thumbnail not set")
                 elif p == "facebook":
-                    vid, state = post_facebook(meta, files, slot, now, ch["facebook_page_id"])
-                    vals = {"fb_post_id": vid, "fb_status": state, "fb_posted_at": iso(now_utc())}
-                    detail = state.lower()
+                    vid = post_facebook(meta, files, slot, ch["facebook_page_id"])
+                    # the id is written the moment it exists (never post twice), then the real state is read back
+                    cal.update(item, {"fb_post_id": vid, "fb_status": "POSTED", "fb_posted_at": iso(now_utc())})
+                    state, seen = fb_check.confirm(vid)
+                    vals = {"fb_status": state}
+                    detail = f"posted, Facebook says {seen}"
+                    if state != "PUBLISHED":
+                        cal.log("publish", item, "FACEBOOK_NOT_LIVE_YET", seen)
                 else:
                     mid = post_instagram(meta, files, slot, ch["instagram_user_id"], item, dry=False)
                     vals = {"ig_post_id": mid, "ig_status": "PUBLISHED", "ig_posted_at": iso(now_utc())}

@@ -106,10 +106,14 @@ class PublishTests(unittest.TestCase):
             calls.append("youtube")
             return "YT123", None, slot
 
-        def fb(meta, files, slot, n, page):
+        def fb(meta, files, slot, page, dry=False):
+            if slot - publish.now_utc() > publish.FB_MAX_WAIT:
+                raise publish.Skip("later")
+            if dry:
+                return None
             self.assertEqual(cal.get("RM-S-001")["fb_status"], "UPLOADING")
             calls.append("facebook")
-            return "FB456", "SCHEDULED"
+            return "FB456"
 
         def ig(meta, files, slot, user, item, dry):
             if slot - publish.now_utc() > publish.IG_MAX_WAIT:
@@ -124,6 +128,7 @@ class PublishTests(unittest.TestCase):
                 mock.patch.object(publish, "post_youtube", yt), \
                 mock.patch.object(publish, "post_facebook", fb), \
                 mock.patch.object(publish, "post_instagram", ig), \
+                mock.patch.object(publish.fb_check, "confirm", lambda vid: ("PUBLISHED", "published=True")), \
                 mock.patch("sys.argv", ["publish", "--rows", json.dumps(["RM-S-001"])]), \
                 mock.patch.dict(os.environ, {"DRY_RUN": "true" if dry else "false"}):
             code = publish.main()
@@ -141,13 +146,14 @@ class PublishTests(unittest.TestCase):
     def test_live_posts_once_and_never_twice(self):
         cal = FakeCal([row()])
         code, calls = self.run_publish(cal, self.drive, NOW)
-        self.assertEqual(calls, ["youtube", "facebook"])  # Instagram waits until an hour before the slot
+        self.assertEqual(calls, ["youtube"])  # Instagram and Facebook wait until an hour before the slot
         r = cal.get("RM-S-001")
-        self.assertEqual((r["yt_post_id"], r["fb_post_id"], r["ig_post_id"]), ("YT123", "FB456", ""))
+        self.assertEqual((r["yt_post_id"], r["fb_post_id"], r["ig_post_id"]), ("YT123", "", ""))
         self.assertEqual(r["status"], "APPROVED")
         later = NOW.replace(hour=16, minute=15)  # 11:15 New York, slot 12:00
         code, calls = self.run_publish(cal, self.drive, later)
-        self.assertEqual(calls, ["instagram"])
+        self.assertEqual(calls, ["instagram", "facebook"])  # Instagram first, Facebook straight after
+        self.assertEqual((r["fb_post_id"], r["fb_status"]), ("FB456", "PUBLISHED"))  # the state Facebook reported
         self.assertEqual(r["status"], "PUBLISHED")
         code, calls = self.run_publish(cal, self.drive, later)
         self.assertEqual(calls, [])

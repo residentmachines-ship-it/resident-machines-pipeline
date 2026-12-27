@@ -13,9 +13,9 @@ name: publish
 
 on:
   schedule:
-    - cron: "30 10 * * *"   # schedules the day's YouTube and Facebook posts for their slots
-    - cron: "15 15 * * *"   # Instagram for a 12:00 New York slot in summer (EDT)
-    - cron: "15 16 * * *"   # Instagram for a 12:00 New York slot in winter (EST)
+    - cron: "30 10 * * *"   # schedules the day's YouTube posts for their slots
+    - cron: "15 15 * * *"   # Instagram, then Facebook, for a 12:00 New York slot in summer (EDT)
+    - cron: "15 16 * * *"   # Instagram, then Facebook, for a 12:00 New York slot in winter (EST)
   workflow_dispatch:
     inputs:
       dry_run:
