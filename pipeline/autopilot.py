@@ -41,7 +41,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-from pipeline import originality, scheduler
+from pipeline import originality, scheduler, short_openings
 from pipeline.common import (CALENDAR_COLUMNS, Calendar, Drive, PipelineError, iso, load_config, log, now_utc,
                              parse_time, paused, platforms_of, validate_script)
 
@@ -86,7 +86,7 @@ def narration_words(script):
     return sum(len((sc.get("narration") or "").split()) for sc in script.get("scenes") or [])
 
 
-def intake_checks(script, body, file_item, cal_ids, compliance):
+def intake_checks(script, body, file_item, cal_ids, compliance, cal_rows=None):
     """Reasons to reject one item before rendering (empty list = accepted by the code checks)."""
     why = []
     sid = str(script.get("id", ""))
@@ -111,6 +111,7 @@ def intake_checks(script, body, file_item, cal_ids, compliance):
     if str(c.get("result", "")).upper() != "PASS":
         why.append("compliance audit: " + (f"FAIL ({str(c.get('reasons', ''))[:200]})"
                                            if str(c.get("result", "")).upper() == "FAIL" else "no PASS recorded"))
+    why += short_openings.short_problems(script, cal_rows)  # answer first, 100 words or fewer, live related_long
     return why
 
 
@@ -385,7 +386,7 @@ def step_intake(cal, drive, inbox, cfg, dry):
             except PipelineError as e:
                 result["rejected"][i] = [str(e)]
                 continue
-            why = intake_checks(s, body, i, {r["id"] for r in cal.rows}, comp)
+            why = intake_checks(s, body, i, {r["id"] for r in cal.rows}, comp, cal.rows)
             if why:
                 result["rejected"][i] = why
             else:

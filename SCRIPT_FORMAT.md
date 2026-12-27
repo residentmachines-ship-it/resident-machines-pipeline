@@ -76,6 +76,22 @@ spoken in the scene, points between 0 and 1, diagram parts in the safe zone, car
 zone, at least one narrated scene, Short length (60 s or less with music on YouTube, 90 s or less on
 Reels), loudness -14 LUFS, true peak below -1 dBTP. No photo-real people in prompts (brand rule).
 
+## How a Short starts and ends (autopilot intake checks)
+
+Most viewers decide in the first seconds, so an autopilot Short is sent back unless:
+- scene 1 is the answer picture: a narrated `flux` or `diagram` scene, never a card, and its `on_screen`
+  text is not just the title (no title card). Say the answer, the number or the surprise in scene 1;
+- the first line is 20 words or fewer;
+- the whole narration is 100 words or fewer. Aim for 65 to 90 words, about 30 to 40 seconds with the
+  3-second source card;
+- nothing asks for comments, likes, shares or tags, or tells people to "wait for it" (engagement bait).
+
+Pointing to a long video (optional): when a long video that is already live covers the same subject, add
+`related_long: RM-L003` and make the last narrated scene, about the last 5 seconds, say in plain words what
+that video covers, for example "Why do breakers trip? Our eight-minute video on Resident Machines walks
+through all four causes." Say only what that video really shows in its first minute. Intake checks that
+the id is a long video that is PUBLISHED; anything else sends the Short back.
+
 ## Remotion kit scenes (optional, `renderer: mixed`)
 
 A scene can carry a `remotion:` block beside its `visual:`. With `renderer: mixed` in config.yaml (default

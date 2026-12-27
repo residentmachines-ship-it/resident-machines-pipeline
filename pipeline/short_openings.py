@@ -1,0 +1,65 @@
+"""short_openings.py - intake checks for how an autopilot Short starts and ends (reach fix, Dec 2026).
+
+Why: on Instagram most viewers left within about 5 seconds (skip rate 53 to 94%) and YouTube Shorts were
+40 to 75% viewed. So a Short has to show its answer at once and stay short:
+
+  * scene 1 is the answer picture: a flux or diagram scene with narration, never a card, and its
+    on-screen text is not just the title (no title card);
+  * the first line is 20 words or fewer;
+  * narration is 100 words or fewer in total (about 40 seconds with the AI voice; aim for 65 to 90,
+    about 30 to 40 seconds with the 3-second source card);
+  * optional `related_long: RM-L003` points the last scene to a long video on the same subject. That long
+    video must already be live (PUBLISHED with a YouTube id), so a Short never points at nothing;
+  * no engagement bait (asking for comments, likes, shares, tags or to "wait for it").
+
+Each problem is a reason to send the Short back to the writer, like every other intake check.
+"""
+import re
+
+FIRST_LINE_MAX = 20
+SHORT_MAX_WORDS = 100
+BAIT = ("comment below", "drop a comment", "tag a friend", "like this video", "share this video",
+        "follow for part", "watch till the end", "watch until the end", "wait for it", "link in bio",
+        "smash that")
+
+
+def _words(text):
+    return len((text or "").split())
+
+
+def _norm(text):
+    return re.sub(r"[^a-z0-9 ]", "", " ".join(str(text or "").lower().split()))
+
+
+def short_problems(script, cal_rows=None):
+    """Reasons to send a Short back (empty list = fine). cal_rows: the calendar rows, for related_long."""
+    if script.get("format") != "short":
+        return []
+    why = []
+    scenes = script.get("scenes") or []
+    first = scenes[0] if scenes else {}
+    vtype = (first.get("visual") or {}).get("type")
+    line = first.get("narration") or ""
+    if vtype not in ("flux", "diagram") or not line.strip():
+        why.append("Short must open on the answer picture: scene 1 is a narrated flux or diagram scene, not a card")
+    if first.get("on_screen") and _norm(first.get("on_screen")) == _norm(script.get("title")):
+        why.append("scene 1 shows the title as text (title card); show the answer instead")
+    if _words(line) > FIRST_LINE_MAX:
+        why.append(f"first line is {_words(line)} words; keep it to {FIRST_LINE_MAX} or fewer")
+    total = sum(_words(sc.get("narration")) for sc in scenes)
+    if total > SHORT_MAX_WORDS:
+        why.append(f"Short narration is {total} words (about {total / 2.6:.0f} s); keep it to {SHORT_MAX_WORDS} "
+                   f"or fewer, aim for 65 to 90 (30 to 40 s)")
+    spoken = _norm(" ".join(sc.get("narration") or "" for sc in scenes))
+    for b in BAIT:
+        if b in spoken:
+            why.append(f"engagement bait in the narration (\"{b}\")")
+            break
+    rel = script.get("related_long")
+    if rel:
+        row = next((r for r in (cal_rows or []) if r.get("id") == str(rel)), None)
+        if not row or row.get("format") != "long_video":
+            why.append(f"related_long {rel} is not a long video in the calendar")
+        elif row.get("status") != "PUBLISHED" or not row.get("yt_post_id"):
+            why.append(f"related_long {rel} is not live yet (status {row.get('status') or '-'})")
+    return why

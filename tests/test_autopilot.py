@@ -29,11 +29,11 @@ TOPICS = ["dishwasher spray arms", "heat pump defrost", "water heater anode", "s
 
 def script(i, fmt="short", **kw):
     n = int(i[-2:])
-    kinds = [["flux", "card"], ["card", "flux", "flux"], ["flux", "flux", "card", "card"]][n % 3]
+    kinds = [["flux", "card"], ["flux", "card", "flux"], ["flux", "flux", "card", "card"]][n % 3]  # Shorts open on a picture
     s = {"id": i, "format": fmt, "title": f"Why the {TOPICS[n % 8]} matters", "description": "d",
          "pillar": "Inside the Box", "hook_type": "question", "ai_disclosure": True, "sources": list(SRC),
          "angle": "Shows the actual measured numbers instead of the usual hand-waving explanation.",
-         "scenes": [{"narration": " ".join(f"w{i}{m}{k}" for k in range(14)),
+         "scenes": [{"narration": " ".join(f"w{i}{m}{k}" for k in range(11 if fmt == "short" else 14)),
                      "visual": {"type": "flux", "prompt": "machine"} if kinds[m % len(kinds)] == "flux"
                      else {"type": "card", "title": "Card"}} for m in range(6 + n % 4)]}
     s.update(kw)
