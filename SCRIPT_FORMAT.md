@@ -119,6 +119,39 @@ steps 2 to 5 (44 characters), reveal highlights 1 to 3 on a `flux` scene, cues s
 Reveal points are guesses on an AI picture, like label points: check them on the first render.
 `examples/TEST-SHORT-003.md` uses all six; render it with test mode and `remotion_test` ticked.
 
+## Cartoon mix scenes (optional, `renderer: mixed` and `cartoon_scenes: true`)
+
+Three more kit scenes draw flat cartoon machines in code: no AI pictures, nothing to download. They need
+both `renderer: mixed` and `cartoon_scenes: true` in config.yaml (default off); with either off the scene
+uses its classic `visual:`, so every scene still needs one. Shorts only, like the rest of the kit.
+
+```yaml
+    remotion: {scene: toon, machine: dishwasher,                  # a machine with a face that reacts
+               moods: [{mood: calm}, {mood: happy, cue: "skip it"}],          # 1 to 4; the first one shows from the start
+               say: [{text: "Skip the rinse!", cue: "skip it"}],               # 0 to 3 speech bubbles, 32 characters
+               effects: [{kind: sparkle, cue: "skip it"}]}                     # 0 to 3
+    remotion: {scene: wrongright, machine: dishwasher,            # worried at the wrong way, happy at the right way
+               wrong: {text: "Rinse every plate under the tap", cue: "the wrong way"},   # 40 characters
+               right: {text: "Scrape food off, then load", cue: "the right way"}}        # spoken after the wrong way
+    remotion: {scene: tally, title: "Water for one full load", each: "1 jug = 1 gallon",  # numbers as objects to count
+               groups: [{value: 27, icon: jug, label: "By hand", cue: "twenty seven gallons"},           # 1 or 2 groups
+                        {value: 3.5, display: "3.5", icon: jug, label: "Efficient dishwasher", color: mint, cue: "three and a half"}]}
+```
+
+- machines: dishwasher, fridge, washer, water_heater, ac_unit, toilet, bulb, panel, box
+- moods (mild only, brand rule "no shocked faces"): calm, happy, worried, tired, confused, proud
+- effects: heat, cold, water, bubbles, air, steam, glow, sparkle
+- tally icons: drop, jug, bolt, flame, snow, clock, plate, shirt, bulb, leaf, house. `value` is 0.5 to 30 in
+  steps of 0.5 (3.5 draws half of the fourth object); for bigger numbers count in units with `each:`
+  ("1 jug = 10 gallons"). `display` (8 characters) is the number shown when the count ends.
+- Machines only: no people, no animals, no look-alikes of known cartoon characters, logos or brands.
+- The wrong way never shows a repair, a gas, refrigerant or mains-electricity task, or anything unsafe to copy.
+
+With the cartoon mix on, intake sends a Short back when a narrated `card` scene has no `remotion:` block
+(a plain text slide) or when it has no cartoon scene at all. Scene 1 still opens on a narrated `flux` or
+`diagram` visual (with a `toon` block on top, so a Remotion problem still opens on the answer picture).
+`examples/TEST-SHORT-004.md` uses all three; render it with test mode and `remotion_test` ticked.
+
 ## Autopilot scripts (PHASE1_OPERATIONS)
 
 Scripts written by the weekly writer routine go to `autopilot/batches/<BATCH>__<ID>.md` in Drive, never

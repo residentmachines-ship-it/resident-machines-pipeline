@@ -9,6 +9,10 @@ music, loudness, uploads) stays as it is. With `renderer: classic` (the default)
 
 Test runs can force mixed for TEST- items only (env REMOTION_TEST=true from render.yml's test input).
 
+Cartoon mix (toon, wrongright, tally): flat machines with faces, wrong way then right way, numbers as
+countable objects. They also need config.yaml `cartoon_scenes: true` (default off); with it off those
+blocks are skipped and the scene uses its classic `visual:`.
+
 Writes work/ITEM/remotion/remotion.json: {"scenes": {"<index>": "clips/scene_NN.mp4"}} for the
 scenes that rendered with exactly the right number of frames. Prints ids, counts and timings only.
 """
@@ -26,7 +30,13 @@ from pipeline.common import (FONTS, FORMATS, ROOT, PipelineError, is_test, item_
                              timeline, write_json)
 
 FPS = 30
-KIT = ("number", "bars", "thermo", "cycle", "steps", "reveal")
+CARTOON = ("toon", "wrongright", "tally")   # cartoon mix: only with config.yaml cartoon_scenes: true
+KIT = ("number", "bars", "thermo", "cycle", "steps", "reveal") + CARTOON
+# Must match remotion/src/kit/toon/parts.tsx (tests/test_cartoon.py checks both lists).
+MACHINES = ("dishwasher", "fridge", "washer", "water_heater", "ac_unit", "toilet", "bulb", "panel", "box")
+MOODS = ("calm", "happy", "worried", "tired", "confused", "proud")   # mild only: no shocked or scared faces
+EFFECTS = ("heat", "cold", "water", "bubbles", "air", "steam", "glow", "sparkle")
+ICONS = ("drop", "jug", "bolt", "flame", "snow", "clock", "plate", "shirt", "bulb", "leaf", "house")
 REMOTION_DIR = ROOT / "remotion"
 MAX_TEXT = 40
 
@@ -115,6 +125,47 @@ def validate_block(sc, idx, fmt):
         for st in steps:
             _text(st.get("text"), idx, "step text", 44)
             _timed(st, idx, narr, "step")
+    elif kind == "toon":
+        _need(r.get("machine") in MACHINES, idx, "machine must be one of " + ", ".join(MACHINES))
+        moods = r.get("moods") or []
+        _need(1 <= len(moods) <= 4, idx, "toon needs 1 to 4 moods")
+        for m in moods:
+            _need(isinstance(m, dict) and m.get("mood") in MOODS, idx, "mood must be one of " + ", ".join(MOODS))
+            _timed(m, idx, narr, "mood")
+        say = r.get("say") or []
+        _need(len(say) <= 3, idx, "toon takes 3 speech bubbles or fewer")
+        for b in say:
+            _text(b.get("text"), idx, "say text", 32)
+            _timed(b, idx, narr, "say")
+        fx = r.get("effects") or []
+        _need(len(fx) <= 3, idx, "toon takes 3 effects or fewer")
+        for e in fx:
+            _need(isinstance(e, dict) and e.get("kind") in EFFECTS, idx, "effect kind must be one of " + ", ".join(EFFECTS))
+            _timed(e, idx, narr, "effect")
+    elif kind == "wrongright":
+        _need(r.get("machine") in MACHINES, idx, "machine must be one of " + ", ".join(MACHINES))
+        for side in ("wrong", "right"):
+            el = r.get(side)
+            _need(isinstance(el, dict), idx, f"wrongright needs {side}: {{text, cue}}")
+            _text(el.get("text"), idx, f"{side} text", 40)
+            _timed(el, idx, narr, side)
+        w, g = r["wrong"].get("cue"), r["right"].get("cue")
+        if w is not None and g is not None:
+            _need(motion_pos(g, narr) > motion_pos(w, narr), idx, "the right way must be spoken after the wrong way")
+    elif kind == "tally":
+        groups = r.get("groups") or []
+        _need(1 <= len(groups) <= 2, idx, "tally needs 1 or 2 groups")
+        for g in groups:
+            v = g.get("value")
+            _need(isinstance(v, (int, float)) and not isinstance(v, bool) and 0.5 <= v <= 30 and float(v * 2).is_integer(),
+                  idx, "tally value must be 0.5 to 30 in steps of 0.5 (use each: for bigger numbers)")
+            if g.get("display") is not None:
+                _text(str(g["display"]), idx, "group display", 8)
+            _need(g.get("icon") in ICONS, idx, "icon must be one of " + ", ".join(ICONS))
+            _text(g.get("label"), idx, "group label", 28)
+            _timed(g, idx, narr, "group")
+        if r.get("each") is not None:
+            _text(r["each"], idx, "each", 36)
     elif kind == "reveal":
         _need((sc.get("visual") or {}).get("type") == "flux", idx, "reveal works on a flux scene (it reveals its picture)")
         hs = r.get("highlights") or []
@@ -123,6 +174,12 @@ def validate_block(sc, idx, fmt):
             _text(h.get("text"), idx, "highlight text", 28)
             _pt(h.get("point"), idx, "highlight point", 0.1, 0.9)
             _timed(h, idx, narr, "highlight")
+
+
+def motion_pos(cue, narration):
+    """Word position where a cue is first spoken (-1 if it isn't)."""
+    c, n = motion.norm_words(cue), motion.norm_words(narration)
+    return next((i for i in range(len(n) - len(c) + 1) if c and n[i:i + len(c)] == c), -1)
 
 
 # ---------------------------------------------------------------- mode
@@ -134,12 +191,27 @@ def mode(cfg, item):
     return m if m in ("classic", "mixed") else "classic"
 
 
+def cartoon(cfg, item):
+    """Cartoon mix scenes (toon, wrongright, tally): config.yaml cartoon_scenes: true, off by default.
+    Test runs turn them on for TEST- items only, with the same remotion_test switch as the rest of the kit."""
+    if os.environ.get("REMOTION_TEST", "").lower() == "true" and is_test(item):
+        return True
+    return (cfg or {}).get("cartoon_scenes") is True
+
+
+def usable(sc, cfg, item):
+    r = sc.get("remotion")
+    if not r:
+        return False
+    return r.get("scene") not in CARTOON or cartoon(cfg, item)
+
+
 def wanted(s, cfg, item):
     if mode(cfg, item) != "mixed":
         return False
     if s["format"] != "short":
         return False  # phase 1: Shorts only; long videos stay classic
-    return any(sc.get("remotion") for sc in s["scenes"])
+    return any(usable(sc, cfg, item) for sc in s["scenes"])
 
 
 # ---------------------------------------------------------------- props
@@ -196,13 +268,33 @@ def scene_props(item, s, sc, index, words, dur, frames, image=None):
         spec.update(parts=timed(r["parts"]), links=timed(r["links"]))
     elif kind == "steps":
         spec.update(steps=timed(r["steps"]))
+    elif kind == "toon":
+        moods = timed(r["moods"])
+        if r["moods"][0].get("cue") is None and r["moods"][0].get("start") is None:
+            moods[0]["t"] = 0.0  # the first mood is the face from the start
+        spec.update(machine=r["machine"], moods=moods)
+        if r.get("say"):
+            spec["say"] = timed(r["say"])
+        if r.get("effects"):
+            spec["effects"] = timed(r["effects"])
+        if r.get("spin") is not None:
+            spec["spin"] = bool(r["spin"])
+    elif kind == "wrongright":
+        w, g = timed([r["wrong"], r["right"]])
+        if g["t"] < w["t"] + 0.8:
+            g["t"] = round(min(dur - 0.5, w["t"] + 0.8), 3)  # the right way always comes after the wrong way
+        spec.update(machine=r["machine"], wrong=w, right=g)
+    elif kind == "tally":
+        spec.update(groups=timed(r["groups"]))
+        if r.get("each"):
+            spec["each"] = r["each"]
     elif kind == "reveal":
         spec.update(image=image, highlights=timed(r["highlights"]))
     return {"kind": kind, "layout": pick_layout(item, index, r), "width": W, "height": H, "frames": int(frames),
             "seed": f"{item}:{index}", "pillar": s.get("pillar") or "", "spec": spec}
 
 
-def plan(item, s, tts, d):
+def plan(item, s, tts, d, cfg=None):
     """One job entry per Remotion scene: (index, frames, props, plate source or None)."""
     segs, _ = timeline(s, tts)
     out = []
@@ -211,6 +303,9 @@ def plan(item, s, tts, d):
             continue
         sc = s["scenes"][g["index"] - 1]
         if not sc.get("remotion"):
+            continue
+        if not usable(sc, cfg, item):
+            log(f"{item}: scene {g['index']}: cartoon scenes are off (cartoon_scenes), classic picture used")
             continue
         f0, f1 = round(g["start"] * FPS), round((g["start"] + g["duration"]) * FPS)
         words = [dict(w, start=w["start"] - g["start"]) for w in g["words"]]
@@ -263,7 +358,7 @@ def render(item):
         return
     if not (REMOTION_DIR / "node_modules").exists():
         raise PipelineError("remotion packages are not installed; classic pictures used")
-    jobs = plan(item, s, read_json(d / "tts.json"), d)
+    jobs = plan(item, s, read_json(d / "tts.json"), d, cfg)
     if not jobs:
         log(f"{item}: remotion: no scenes to render")
         return
@@ -330,7 +425,8 @@ def main():
         s = load_item_script(a.item)
         cfg = read_json(d / "config.json") if (d / "config.json").exists() else {}
         w = wanted(s, cfg, a.item)
-        log(f"{a.item}: remotion wanted={str(w).lower()} (renderer {mode(cfg, a.item)})")
+        log(f"{a.item}: remotion wanted={str(w).lower()} (renderer {mode(cfg, a.item)}, "
+            f"cartoon {'on' if cartoon(cfg, a.item) else 'off'})")
         if a.github_output:
             with open(a.github_output, "a") as fh:
                 fh.write(f"want={str(w).lower()}\n")

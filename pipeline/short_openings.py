@@ -13,6 +13,11 @@ Why: on Instagram most viewers left within about 5 seconds (skip rate 53 to 94%)
   * no engagement bait (asking for comments, likes, shares, tags or to "wait for it").
 
 Each problem is a reason to send the Short back to the writer, like every other intake check.
+
+Cartoon mix (config.yaml renderer: mixed and cartoon_scenes: true): Shorts with text slides lost viewers
+fastest, so every narrated card scene must carry a Remotion kit block (a cartoon scene, or one of the
+moving kit scenes) and the Short needs at least one cartoon scene. With either switch off this check
+does nothing.
 """
 import re
 
@@ -62,4 +67,28 @@ def short_problems(script, cal_rows=None):
             why.append(f"related_long {rel} is not a long video in the calendar")
         elif row.get("status") != "PUBLISHED" or not row.get("yt_post_id"):
             why.append(f"related_long {rel} is not live yet (status {row.get('status') or '-'})")
+    return why
+
+
+CARTOON = ("toon", "wrongright", "tally")
+
+
+def cartoon_on(cfg):
+    cfg = cfg or {}
+    return str(cfg.get("renderer", "classic")).strip().lower() == "mixed" and cfg.get("cartoon_scenes") is True
+
+
+def text_slide_problems(script, cfg):
+    """Cartoon mix: no plain text slides in a Short (empty list = fine, or the cartoon mix is off)."""
+    if script.get("format") != "short" or not cartoon_on(cfg):
+        return []
+    why = []
+    scenes = script.get("scenes") or []
+    for i, sc in enumerate(scenes, 1):
+        v = sc.get("visual") or {}
+        if v.get("type") == "card" and (sc.get("narration") or "").strip() and not isinstance(sc.get("remotion"), dict):
+            why.append(f"scene {i} is a text slide; draw it as a cartoon scene (toon, wrongright or tally) instead")
+    kinds = [(sc.get("remotion") or {}).get("scene") for sc in scenes if isinstance(sc.get("remotion"), dict)]
+    if not any(k in CARTOON for k in kinds):
+        why.append("cartoon mix is on: the Short needs at least one cartoon scene (toon, wrongright or tally)")
     return why

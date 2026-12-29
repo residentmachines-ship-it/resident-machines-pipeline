@@ -5,6 +5,9 @@ import { NumberScene, NumberSpec } from "./kit/Number";
 import { RevealScene, RevealSpec } from "./kit/Reveal";
 import { StepsScene, StepsSpec } from "./kit/Steps";
 import { ThermoScene, ThermoSpec } from "./kit/Thermo";
+import { TallyScene, TallySpec } from "./kit/Tally";
+import { ToonScene, ToonSpec } from "./kit/Toon";
+import { WrongRightScene, WrongRightSpec } from "./kit/WrongRight";
 
 // Times in every spec (t, title_t, ...) are seconds from the scene start, already resolved
 // from the narration's word timings by pipeline/remotion_scenes.py.
@@ -14,7 +17,11 @@ export type SceneProps =
   | Base<"thermo", ThermoSpec>
   | Base<"cycle", CycleSpec>
   | Base<"steps", StepsSpec>
-  | Base<"reveal", RevealSpec>;
+  | Base<"reveal", RevealSpec>
+  // cartoon mix (config.yaml cartoon_scenes: true)
+  | Base<"toon", ToonSpec>
+  | Base<"wrongright", WrongRightSpec>
+  | Base<"tally", TallySpec>;
 
 type Base<K extends string, S> = {
   kind: K;
@@ -43,5 +50,11 @@ export const SceneRouter: React.FC<SceneProps> = (p) => {
       return <StepsScene {...p} />;
     case "reveal":
       return <RevealScene {...p} />;
+    case "toon":
+      return <ToonScene {...p} />;
+    case "wrongright":
+      return <WrongRightScene {...p} />;
+    case "tally":
+      return <TallyScene {...p} />;
   }
 };
