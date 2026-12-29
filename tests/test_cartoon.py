@@ -172,12 +172,18 @@ class TextSlideTest(unittest.TestCase):
     def test_example_passes(self):
         self.assertEqual(short_openings.text_slide_problems(self.s, ON), [])
 
-    def test_plain_card_sent_back(self):
+    def test_one_plain_card_is_fine(self):
         s = copy.deepcopy(self.s)
         s["scenes"][3].pop("remotion")
+        self.assertEqual(short_openings.text_slide_problems(s, ON), [])
+
+    def test_two_plain_cards_sent_back(self):
+        s = copy.deepcopy(self.s)
+        s["scenes"][3].pop("remotion")
+        s["scenes"][4].pop("remotion")
         why = short_openings.text_slide_problems(s, ON)
         self.assertEqual(len(why), 1)
-        self.assertIn("scene 4 is a text slide", why[0])
+        self.assertIn("2 text slides (scenes 4, 5)", why[0])
 
     def test_needs_one_cartoon_scene(self):
         s = load_script(EXAMPLES / "TEST-SHORT-003.md")
@@ -193,6 +199,7 @@ class TextSlideTest(unittest.TestCase):
         s = copy.deepcopy(self.s)
         s["id"] = "RM-S030"
         s["scenes"][3].pop("remotion")
+        s["scenes"][4].pop("remotion")
         comp = {"RM-S030": {"result": "PASS"}}
         with_on = autopilot.intake_checks(s, "", "RM-S030", set(), comp, [], ON)
         with_off = autopilot.intake_checks(s, "", "RM-S030", set(), comp, [], {"renderer": "mixed"})

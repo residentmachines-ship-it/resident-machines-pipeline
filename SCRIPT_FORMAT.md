@@ -147,8 +147,8 @@ uses its classic `visual:`, so every scene still needs one. Shorts only, like th
 - Machines only: no people, no animals, no look-alikes of known cartoon characters, logos or brands.
 - The wrong way never shows a repair, a gas, refrigerant or mains-electricity task, or anything unsafe to copy.
 
-With the cartoon mix on, intake sends a Short back when a narrated `card` scene has no `remotion:` block
-(a plain text slide) or when it has no cartoon scene at all. Scene 1 still opens on a narrated `flux` or
+With the cartoon mix on, intake sends a Short back when it has 2 or more plain text slides (narrated `card`
+scenes with no `remotion:` block) or no cartoon scene at all. Scene 1 still opens on a narrated `flux` or
 `diagram` visual (with a `toon` block on top, so a Remotion problem still opens on the answer picture).
 `examples/TEST-SHORT-004.md` uses all three; render it with test mode and `remotion_test` ticked.
 
