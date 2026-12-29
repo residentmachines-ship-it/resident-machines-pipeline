@@ -26,9 +26,9 @@ export const ToonScene: React.FC<KitProps<ToonSpec>> = ({ layout, pillar, seed, 
   const fx = spec.effects ?? [];
   const glowOn = fx.find((e) => e.kind === "glow");
   const glow = glowOn ? prog(frame, fps, glowOn.t, glowOn.t + 0.6) : 0;
-  const top = z.y0 + (spec.title || pillar ? z.w * 0.22 : 0);
+  const top = z.y0 + (spec.title ? z.w * 0.22 : pillar ? z.w * 0.07 : 0);
   const B = layout === "B";
-  const scale = B ? 0.95 : 1.05;
+  const scale = B ? 1.12 : 1.28;
   const cx = B ? z.x0 + (z.x1 - z.x0) * 0.6 : (z.x0 + z.x1) / 2;
   const cy = z.y1 - 260 * scale - 30;
   const bubble = say.length ? current(say, s) : null;

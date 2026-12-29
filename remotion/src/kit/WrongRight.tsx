@@ -36,11 +36,9 @@ const Panel: React.FC<{ x: number; y: number; w: number; text: string; ok: boole
           display: "flex", alignItems: "center", justifyContent: "center" }}>
           {ok ? "✓" : "✗"}
         </div>
-        <div style={{ color: WHITE, fontWeight: 800, fontSize: size, lineHeight: 1.12, position: "relative" }}>
+        <div style={{ color: WHITE, fontWeight: 800, fontSize: size, lineHeight: 1.12, textDecorationLine: cross > 0.5 ? "line-through" : "none",
+          textDecorationColor: CORAL, textDecorationThickness: 7 }}>
           {text}
-          {cross > 0 ? (
-            <div style={{ position: "absolute", left: 0, top: "50%", height: 8, borderRadius: 4, width: `${cross * 100}%`, background: CORAL }} />
-          ) : null}
         </div>
       </div>
     </div>
@@ -52,7 +50,7 @@ export const WrongRightScene: React.FC<KitProps<WrongRightSpec>> = ({ layout, pi
   const { fps } = useVideoConfig();
   const z = useZone();
   const s = frame / fps;
-  const top = z.y0 + (spec.title || pillar ? z.w * 0.22 : 0);
+  const top = z.y0 + (spec.title ? z.w * 0.22 : pillar ? z.w * 0.07 : 0);
   const moods: { mood: Mood; t: number }[] = [
     { mood: "calm", t: 0 },
     { mood: "worried", t: spec.wrong.t },
@@ -66,18 +64,18 @@ export const WrongRightScene: React.FC<KitProps<WrongRightSpec>> = ({ layout, pi
   let machine: React.ReactNode;
   let panels: React.ReactNode;
   if (B) {
-    const scale = 0.62;
-    machine = <Toon machine={spec.machine} cx={z.x0 + 130} cy={(top + z.y1) / 2 + 40} scale={scale} s={s} fps={fps} frame={frame} moods={moods} seed={seed} />;
-    const px = z.x0 + 280;
+    const scale = 0.74;
+    machine = <Toon machine={spec.machine} cx={z.x0 + 150} cy={(top + z.y1) / 2 + 40} scale={scale} s={s} fps={fps} frame={frame} moods={moods} seed={seed} />;
+    const px = z.x0 + 310;
     const pwid = z.x1 - px;
     panels = (
       <>
-        <Panel x={px} y={top + 120} w={pwid} text={spec.wrong.text} ok={false} p={pw} dim={cross} cross={cross} size={42} />
-        <Panel x={px} y={top + 470} w={pwid} text={spec.right.text} ok p={pr} dim={0} cross={0} size={42} />
+        <Panel x={px} y={top + 90} w={pwid} text={spec.wrong.text} ok={false} p={pw} dim={cross} cross={cross} size={44} />
+        <Panel x={px} y={top + 480} w={pwid} text={spec.right.text} ok p={pr} dim={0} cross={0} size={44} />
       </>
     );
   } else {
-    const scale = 0.66;
+    const scale = 0.78;
     machine = <Toon machine={spec.machine} cx={(z.x0 + z.x1) / 2} cy={top + 250 * scale + 20} scale={scale} s={s} fps={fps} frame={frame} moods={moods}
       seed={seed} />;
     const py = top + 500 * scale + 80;

@@ -319,12 +319,19 @@ export const Effects: React.FC<{ list: Timed<{ kind: Effect }>[]; s: number; cx:
                 const x = cx + Math.cos(ang) * hw * rad;
                 const y = cy + Math.sin(ang) * hh * rad * 0.85 + (e.kind === "cold" ? ((u * 40 + i * 30) % 60) - 30 : 0);
                 const tw = e.kind === "sparkle" ? 0.5 + 0.5 * Math.sin(u * 6 + i * 2) : 1;
-                const c = e.kind === "cold" ? ICE : WHITE;
-                const z = (e.kind === "cold" ? 20 : 16) * tw;
+                if (e.kind === "sparkle") {
+                  // a filled four-point star that twinkles in place (never a cross, which would read as "wrong")
+                  const z = 26 * tw;
+                  return (
+                    <path key={i} transform={`translate(${x} ${y})`} fill={i % 3 === 0 ? AMBER : WHITE} opacity={0.95}
+                      d={`M 0 ${-z} Q ${z * 0.18} ${-z * 0.18} ${z} 0 Q ${z * 0.18} ${z * 0.18} 0 ${z} Q ${-z * 0.18} ${z * 0.18} ${-z} 0 Q ${-z * 0.18} ${-z * 0.18} 0 ${-z} Z`} />
+                  );
+                }
+                const z = 20;
                 return (
                   <g key={i} transform={`translate(${x} ${y}) rotate(${u * 40 + i * 20})`} opacity={0.9}>
-                    <path d={`M ${-z} 0 L ${z} 0 M 0 ${-z} L 0 ${z}${e.kind === "cold" ? ` M ${-z * 0.7} ${-z * 0.7} L ${z * 0.7} ${z * 0.7} M ${z * 0.7} ${-z * 0.7} L ${-z * 0.7} ${z * 0.7}` : ""}`}
-                      stroke={c} strokeWidth={6} strokeLinecap="round" />
+                    <path d={`M ${-z} 0 L ${z} 0 M 0 ${-z} L 0 ${z} M ${-z * 0.7} ${-z * 0.7} L ${z * 0.7} ${z * 0.7} M ${z * 0.7} ${-z * 0.7} L ${-z * 0.7} ${z * 0.7}`}
+                      stroke={ICE} strokeWidth={6} strokeLinecap="round" />
                   </g>
                 );
               })}
