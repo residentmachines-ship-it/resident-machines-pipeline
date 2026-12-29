@@ -1,0 +1,34 @@
+# One-off, 29 Dec 2026: change the YouTube title of RM-S012 only. Lives on branch oneoff/rm-s012-title
+# and runs on push to that branch; the branch is deleted afterwards. Never merged to main.
+name: oneoff_title_rm_s012
+
+on:
+  push:
+    branches: [oneoff/rm-s012-title]
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  retitle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: ${{ vars.PIPELINE_STATUS != 'PAUSED' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - run: pip install -q -r requirements-guard.txt -r requirements-publish.txt
+      - name: Retitle RM-S012
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_PLAYLIST_REFRESH_TOKEN: ${{ secrets.YT_PLAYLIST_REFRESH_TOKEN }}
+        run: python -m pipeline.oneoff_title_rm_s012
