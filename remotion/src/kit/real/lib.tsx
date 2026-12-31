@@ -308,7 +308,9 @@ export const Chip: React.FC<{ text: string; x: number; y: number; t: number; s: 
   const a = interpolate(u, [0, 0.35], [0, 1], { ...clamp, easing: easeBack });
   const right = side ? side === "right" : x < w * 0.5;
   const cx = right ? Math.min(x + 150, w * 0.78) : Math.max(x - 150, w * 0.12);
-  const cy = Math.max(h * 0.2, y - 130);
+  const up = Math.max(h * 0.2, y - 130);
+  // never under the word-box subtitles (0.6 to 0.73 of the height, pipeline CAPTION_BAND)
+  const cy = up > h * 0.57 && up < h * 0.76 ? h * 0.55 : up;
   return (
     <>
       {pin ? (

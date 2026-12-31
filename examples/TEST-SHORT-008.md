@@ -1,7 +1,7 @@
 ---
 # TEST ITEM: full realistic sample, dishwasher (Balu, Dec 31). Realism check: every scene is a photo-real
 # picture; only chips, glow, big words and subtitles are drawn on top. No drawn tally or wrong/right cards.
-# 4 FLUX photos for 5 scenes: the last scene shows the studio hero again. TEST- ids never reach a platform.
+# 5 FLUX photos for 6 scenes: the last scene shows the studio hero again. TEST- ids never reach a platform.
 id: TEST-SHORT-008
 format: short
 title: "You can skip rinsing your dishes"
@@ -44,6 +44,18 @@ scenes:
         - {text: "Scrape, then load", cue: "scrape the food"}
       focus:
         - {point: [0.5, 0.55], cue: "scrape the food"}
+  - narration: "Inside, a spray arm under the rack spins and shoots hot water up at the plates."
+    visual: {type: flux, style: photo, prompt: "looking down into an open dishwasher with the lower rack pulled out and no dishes, the long plastic spray arm on the bottom of the tub clearly visible, jets of water spraying upward from the spray arm"}
+    remotion:
+      scene: photo
+      move: push_in
+      words:
+        - {text: "Hot water", cue: "hot water"}
+      chips:
+        - {text: "Spray arm", point: [0.5, 0.7], pin: true, cue: "spray arm"}
+      glow:
+        - {kind: water, path: [[0.4, 0.68], [0.42, 0.52], [0.45, 0.36]], cue: "shoots hot water"}
+        - {kind: water, path: [[0.6, 0.68], [0.58, 0.52], [0.55, 0.36]], cue: "up at the plates"}
   - narration: "Many newer dishwashers check how dirty the water is, then wash longer or shorter to match."
     visual: {type: flux, style: macro, prompt: "the bottom of an empty dishwasher tub with a small shallow pool of clean water around the round metal filter, water droplets on stainless steel"}
     remotion:

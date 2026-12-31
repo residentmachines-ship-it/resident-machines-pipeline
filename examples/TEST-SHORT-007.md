@@ -33,7 +33,7 @@ scenes:
       words:
         - {text: "Hot water", cue: "hot water"}
       chips:
-        - {text: "Spray arm", point: [0.5, 0.8], cue: "spray arm"}
+        - {text: "Spray arm", point: [0.5, 0.7], pin: true, cue: "spray arm"}
       glow:
         - {kind: water, path: [[0.35, 0.78], [0.38, 0.6], [0.42, 0.42]], cue: "shoots hot water"}
         - {kind: water, path: [[0.65, 0.78], [0.62, 0.6], [0.58, 0.42]], cue: "every plate"}

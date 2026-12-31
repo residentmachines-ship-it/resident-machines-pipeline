@@ -421,7 +421,8 @@ def scene_props(item, s, sc, index, words, dur, frames, image=None):
             if r.get(key):
                 spec[key] = timed(r[key])
         for c in spec.get("chips") or []:
-            c["point"] = clear_of_captions(c["point"])
+            if not c.get("pin"):   # a pinned chip keeps its dot on the part; the label is lifted in Chip
+                c["point"] = clear_of_captions(c["point"])
         if r.get("move"):
             spec["move"] = r["move"]
     elif kind == "photovs":
@@ -484,6 +485,7 @@ def _photo_extras(r, idx, narr):
         _text(c.get("text"), idx, "chip text", 18)
         _pt(c.get("point"), idx, "chip point", 0.08, 0.92)
         _need(c.get("side") in (None, "left", "right"), idx, "chip side is left or right")
+        _need(c.get("pin") in (None, True, False), idx, "chip pin is true or false")
         _timed(c, idx, narr, "chip")
 
 
