@@ -334,6 +334,15 @@ def _when(el, words, k, count, dur, start=0.3):
     return round(start + (span * k / max(1, count - 1) if count > 1 else 0.0), 3)
 
 
+CAPTION_BAND = (0.6, 0.73)   # where the word-box subtitles sit, as a fraction of the height
+
+
+def clear_of_captions(pt):
+    """A chip in the subtitle band is hidden by the subtitles (seen on TEST-SHORT-007): lift it above."""
+    x, y = pt
+    return [x, round(CAPTION_BAND[0] - 0.05, 3)] if CAPTION_BAND[0] <= y <= CAPTION_BAND[1] else [x, y]
+
+
 def scene_props(item, s, sc, index, words, dur, frames, image=None):
     """Remotion props for one scene. words: [{text, start}] with start in seconds from the scene start."""
     r = sc["remotion"]
@@ -411,6 +420,8 @@ def scene_props(item, s, sc, index, words, dur, frames, image=None):
         for key in ("focus", "glow", "chips"):
             if r.get(key):
                 spec[key] = timed(r[key])
+        for c in spec.get("chips") or []:
+            c["point"] = clear_of_captions(c["point"])
         if r.get("move"):
             spec["move"] = r["move"]
     elif kind == "photovs":

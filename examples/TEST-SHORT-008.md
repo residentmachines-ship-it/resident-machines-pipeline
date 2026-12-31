@@ -53,7 +53,7 @@ scenes:
         - {text: "Checks the water", cue: "how dirty the water"}
         - {text: "Longer or shorter", cue: "longer or shorter"}
       glow:
-        - {kind: water, path: [[0.3, 0.62], [0.5, 0.58], [0.7, 0.62], [0.5, 0.68], [0.3, 0.62]], cue: "check how dirty"}
+        - {kind: water, path: [[0.3, 0.52], [0.5, 0.45], [0.7, 0.52]], cue: "check how dirty"}
   - narration: "So scrape the plates, load them, and run it full."
     visual: {type: flux, style: studio, light: "soft cool daylight blue", prompt: "a modern stainless steel built-in dishwasher with the door closed, seen from the front and slightly to the side"}
     remotion:

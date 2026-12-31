@@ -232,7 +232,7 @@ export const Glow: React.FC<{ kind: GlowKind; path: [number, number][]; t: numbe
       <svg width={w} height={h} style={{ position: "absolute", inset: 0, opacity: a, mixBlendMode: "screen" }}>
         <defs>
           <radialGradient id={`g${kind}${t}`}>
-            <stop offset="0%" stopColor={col} stopOpacity={0.85} />
+            <stop offset="0%" stopColor={col} stopOpacity={1} />
             <stop offset="100%" stopColor={col} stopOpacity={0} />
           </radialGradient>
         </defs>
@@ -263,14 +263,14 @@ export const Glow: React.FC<{ kind: GlowKind; path: [number, number][]; t: numbe
   const n = 9;
   return (
     <svg width={w} height={h} style={{ position: "absolute", inset: 0, opacity: a, mixBlendMode: "screen" }}>
-      <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke={col} strokeWidth={10} opacity={0.25} strokeLinecap="round"
+      <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke={col} strokeWidth={16} opacity={0.5} strokeLinecap="round"
         strokeLinejoin="round" style={{ filter: "blur(6px)" }} />
       {Array.from({ length: n }).map((_, i) => {
         const [x, y] = at(u * 380 + (i * total) / n);
         return (
           <g key={i}>
-            <circle cx={x} cy={y} r={24} fill={col} opacity={0.35} style={{ filter: "blur(6px)" }} />
-            <circle cx={x} cy={y} r={8} fill={WHITE} />
+            <circle cx={x} cy={y} r={32} fill={col} opacity={0.6} style={{ filter: "blur(6px)" }} />
+            <circle cx={x} cy={y} r={11} fill={WHITE} />
           </g>
         );
       })}

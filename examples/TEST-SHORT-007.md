@@ -26,17 +26,17 @@ scenes:
       words:
         - {text: "What cleans?"}
   - narration: "A spinning spray arm shoots hot water up at every plate."
-    visual: {type: flux, style: photo, prompt: "the inside of an open dishwasher in a home kitchen, lower rack pulled out with white plates, the spray arm under the rack spraying fans of water upward"}
+    visual: {type: flux, style: photo, prompt: "looking down into an open dishwasher with the lower rack pulled out and no dishes, the long plastic spray arm on the bottom of the tub clearly visible, jets of water spraying upward from the spray arm"}
     remotion:
       scene: photo
       move: push_in
       words:
         - {text: "Hot water", cue: "hot water"}
       chips:
-        - {text: "Spray arm", point: [0.5, 0.72], cue: "spray arm"}
+        - {text: "Spray arm", point: [0.5, 0.8], cue: "spray arm"}
       glow:
-        - {kind: water, path: [[0.32, 0.74], [0.4, 0.6], [0.5, 0.48]], cue: "shoots hot water"}
-        - {kind: water, path: [[0.68, 0.74], [0.6, 0.6], [0.5, 0.48]], cue: "every plate"}
+        - {kind: water, path: [[0.35, 0.78], [0.38, 0.6], [0.42, 0.42]], cue: "shoots hot water"}
+        - {kind: water, path: [[0.65, 0.78], [0.62, 0.6], [0.58, 0.42]], cue: "every plate"}
   - narration: "Underneath, a small pool of water gets used again and again."
     visual: {type: flux, style: macro, prompt: "the bottom of an empty dishwasher tub with a small shallow pool of clean water around the round metal filter, water droplets on stainless steel"}
     remotion:
@@ -46,7 +46,7 @@ scenes:
         - {text: "Small pool", cue: "small pool"}
         - {text: "Used again", cue: "again and again"}
       glow:
-        - {kind: water, path: [[0.3, 0.62], [0.5, 0.58], [0.7, 0.62], [0.5, 0.68], [0.3, 0.62]], cue: "small pool"}
+        - {kind: water, path: [[0.3, 0.52], [0.5, 0.45], [0.7, 0.52]], cue: "small pool"}
 sources:
   - "Test item: sources are checked before any real script (Gate 2)"
 ---

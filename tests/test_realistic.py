@@ -140,3 +140,9 @@ class RealismCheckTest(unittest.TestCase):
         s = preview()
         s["scenes"][2]["remotion"] = {"scene": "tally", "groups": []}
         self.assertEqual(self.so.text_slide_problems(s, {"renderer": "mixed"}), [])
+
+
+class CaptionBandTest(unittest.TestCase):
+    def test_chip_on_the_subtitle_line_is_lifted(self):
+        self.assertEqual(rs.clear_of_captions([0.5, 0.66]), [0.5, 0.55])
+        self.assertEqual(rs.clear_of_captions([0.5, 0.8]), [0.5, 0.8])
