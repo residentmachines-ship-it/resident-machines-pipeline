@@ -70,7 +70,7 @@ def short_problems(script, cal_rows=None):
     return why
 
 
-CARTOON = ("toon", "wrongright", "tally")
+CARTOON = ("toon", "wrongright", "tally", "versus")
 MAX_TEXT_SLIDES = 1   # ai-employe's simple-style plan: no text cards in Shorts, at most 1
 
 
@@ -96,7 +96,7 @@ def text_slide_problems(script, cfg):
     return why
 
 
-OPENINGS = ("question", "wrong_way_first", "surprising_number", "close_up")
+OPENINGS = ("question", "wrong_way_first", "surprising_number", "close_up", "versus")
 
 
 def opening_of(script):
@@ -115,6 +115,8 @@ def opening_of(script):
         found.append("surprising_number")
     if kind == "toon" and r.get("zoom"):
         found.append("close_up")
+    if kind == "versus":
+        found.append("versus")
     sentence = re.split(r"(?<=[.!?])\s", line, maxsplit=1)[0] if line else ""
     if sentence.endswith("?"):
         found.append("question")
@@ -133,4 +135,8 @@ def style_problems(script, cfg):
     op = c.get("opening")
     if op and op not in opening_of(script):
         why.append(f"cartoon opening is {op}, but scene 1 does not open that way")
+    uses_vs = any(isinstance(sc.get("remotion"), dict) and sc["remotion"].get("scene") == "versus"
+                  for sc in script.get("scenes") or [])
+    if uses_vs and script.get("hook_type") != "comparison":
+        why.append("versus scenes are for comparison topics only (hook_type: comparison)")
     return why

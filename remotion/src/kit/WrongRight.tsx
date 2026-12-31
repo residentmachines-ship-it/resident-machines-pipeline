@@ -81,14 +81,14 @@ export const WrongRightScene: React.FC<KitProps<WrongRightSpec>> = ({ layout, pi
       </>
     );
   } else {
-    const scale = 0.78;
+    const scale = words.length ? 0.6 : 0.78;
     machine = <Toon machine={spec.machine} cx={(z.x0 + z.x1) / 2} cy={top + 250 * scale + 20} scale={scale} s={s} fps={fps} frame={frame} moods={moods}
       seed={seed} face={spec.style?.face} />;
-    const py = top + 500 * scale + 80;
+    const py = top + 500 * scale + (words.length ? 40 : 80);
     panels = (
       <>
         <Panel x={z.x0} y={py} w={W} text={spec.wrong.text} ok={false} p={pw} dim={cross} cross={cross} size={46} />
-        <Panel x={z.x0} y={py + 230} w={W} text={spec.right.text} ok p={pr} dim={0} cross={0} size={46} />
+        <Panel x={z.x0} y={py + (words.length ? 200 : 230)} w={W} text={spec.right.text} ok p={pr} dim={0} cross={0} size={46} />
       </>
     );
   }

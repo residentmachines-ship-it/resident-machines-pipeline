@@ -7,6 +7,7 @@ import { StepsScene, StepsSpec } from "./kit/Steps";
 import { ThermoScene, ThermoSpec } from "./kit/Thermo";
 import { TallyScene, TallySpec } from "./kit/Tally";
 import { ToonScene, ToonSpec } from "./kit/Toon";
+import { VersusScene, VersusSpec } from "./kit/Versus";
 import { WrongRightScene, WrongRightSpec } from "./kit/WrongRight";
 
 // Times in every spec (t, title_t, ...) are seconds from the scene start, already resolved
@@ -21,7 +22,8 @@ export type SceneProps =
   // cartoon mix (config.yaml cartoon_scenes: true)
   | Base<"toon", ToonSpec>
   | Base<"wrongright", WrongRightSpec>
-  | Base<"tally", TallySpec>;
+  | Base<"tally", TallySpec>
+  | Base<"versus", VersusSpec>;
 
 type Base<K extends string, S> = {
   kind: K;
@@ -56,5 +58,7 @@ export const SceneRouter: React.FC<SceneProps> = (p) => {
       return <WrongRightScene {...p} />;
     case "tally":
       return <TallyScene {...p} />;
+    case "versus":
+      return <VersusScene {...p} />;
   }
 };

@@ -135,7 +135,8 @@ The video's look, at the top of the script (the no-template rule; anything left 
 cartoon: {palette: sunny, opening: question, pointer: arrow, face: round, transition: pop}
 #  palette:    sunny, citrus, ocean, sorbet, meadow   (3 bright colours each)
 #  opening:    question (scene 1's first sentence asks), wrong_way_first (scene 1 is wrongright),
-#              surprising_number (scene 1 is tally), close_up (scene 1 is toon with a zoom)
+#              surprising_number (scene 1 is tally), close_up (scene 1 is toon with a zoom),
+#              versus (scene 1 is versus; comparison topics only)
 #  pointer:    arrow, wand, ring      face: round, dots, wide      transition: pop, slide, wipe
 ```
 
@@ -152,18 +153,25 @@ Scenes (every scene can also take `words`, and `bg: 1|2|3` to pick its palette c
     remotion: {scene: wrongright, machine: dishwasher,            # worried at the wrong way, happy at the right way
                wrong: {text: "Rinse every plate under running water", cue: "the wrong way"},   # 40 characters
                right: {text: "Scrape food into the trash, then load", cue: "the right way"}}  # spoken after the wrong way
+    remotion: {scene: versus, vs_cue: "and a breaker",              # comparison topics only (hook_type: comparison)
+               left: {machine: fuse_box, label: "Fuse", cue: "a fuse", lines: [{text: "Cuts the power", cue: "cut the power"}]},
+               right: {machine: panel, label: "Breaker", cue: "a breaker", lines: [{text: "Cuts the power", cue: "cut the power"}]}}
+                                                                  # labels 14 characters, 0 to 3 lines of 24 per side
     remotion: {scene: tally, each: "1 jug = 1 gallon",            # numbers as objects to count
                groups: [{value: 27, icon: jug, label: "By hand, water running", cue: "twenty seven gallons"},  # 1 or 2 groups
                         {value: 3.5, display: "3.5", icon: jug, label: "Water saving dishwasher", color: mint, cue: "three and a half"}]}
 ```
 
-- machines: dishwasher, fridge, washer, water_heater, ac_unit, toilet, bulb, panel, box
+- machines: dishwasher, fridge, washer, water_heater, ac_unit, toilet, bulb, panel, fuse_box, box
 - parts a pointer or zoom can go to: dishwasher (buttons, display, handle, door), fridge (freezer, door,
   handle), washer (door, knob, panel), water_heater (hot_pipe, cold_pipe, tank, burner), ac_unit (fan,
   grille, top), toilet (tank, lever, bowl, base), bulb (glass, base), panel (breakers, switch, door),
-  box (top, front)
+  fuse_box (fuses, door), box (top, front)
 - moods (mild only, brand rule "no shocked faces"): calm, happy, worried, tired, confused, proud
-- effects: heat, cold, water, bubbles, air, steam, glow, sparkle
+- effects: heat, cold, water, bubbles, air, steam, glow, sparkle, current (glowing dots flowing round the
+  machine), rings (pulsing rings, for a magnetic field). Use current, rings and glow only to show something
+  invisible (electricity, a field, heat, light) when that is the point of the scene.
+- captions: with the cartoon mix on, the spoken word sits in an amber box, word by word.
 - tally icons: drop, jug, bolt, flame, snow, clock, plate, shirt, bulb, leaf, house. `value` is 0.5 to 30 in
   steps of 0.5 (3.5 draws half of the fourth object); for bigger numbers count in units with `each:`
   ("1 jug = 10 gallons"). `display` (8 characters) is the number shown when the count ends.

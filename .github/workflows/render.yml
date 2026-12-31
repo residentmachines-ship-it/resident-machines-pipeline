@@ -152,6 +152,8 @@ jobs:
       - name: 2 Voice (Kokoro-82M, Apache 2.0, or the owner's recording) with word timings
         run: bash pipeline/retry.sh tts python -m pipeline.narration "$ITEM"
       - name: 3 Captions from voice timings
+        env:
+          REMOTION_TEST: ${{ inputs.test_mode && inputs.remotion_test && 'true' || 'false' }}   # cartoon word box for TEST- items
         run: bash pipeline/retry.sh captions python -m pipeline.captions "$ITEM"
       - name: 4 Images (FLUX.1-schnell 4-bit via stable-diffusion.cpp; never FLUX.1-dev) and brand cards
         env:

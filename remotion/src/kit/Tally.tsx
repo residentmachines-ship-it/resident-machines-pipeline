@@ -61,11 +61,11 @@ const GroupView: React.FC<{ g: Group; x: number; y: number; w: number; cell: num
           const cxp = ox + cell * (c + 0.5);
           const cyp = oy + cell * (r + 0.5);
           const k = (cell * 0.82) / 100;
-          const drop = layout === "B" ? interpolate(p, [0, 1], [-260, 0]) : 0;
+          const drop = layout === "B" ? interpolate(p, [0, 1], [-Math.min(150, cell * (r + 0.6)), 0]) : 0;
           const sc = layout === "B" ? 1 : p;
           const cut = half && i === n - 1;
           return (
-            <g key={i} transform={`translate(${cxp} ${cyp + drop}) scale(${k * sc})`} opacity={layout === "B" ? Math.min(1, p * 2) : 1}>
+            <g key={i} transform={`translate(${cxp} ${cyp + drop}) scale(${k * sc})`} opacity={layout === "B" ? interpolate(p, [0.15, 0.5], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) : 1}>
               {cut ? (
                 <>
                   <defs>

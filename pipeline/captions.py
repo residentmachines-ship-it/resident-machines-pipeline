@@ -8,13 +8,61 @@ third and away from the right-hand buttons; for 16:9 they sit low and centred.
 import re
 import sys
 
-from pipeline.common import PipelineError, item_dir, load_item_script, log, read_json, timeline
+from pipeline.common import FONTS, PipelineError, item_dir, load_item_script, log, read_json, timeline
 
 STYLE = {
     "short": dict(resx=1080, resy=1920, size=72, outline=6, mv=620, ml=110, mr=180, words=3, chars=22),
     "long_video": dict(resx=1920, resy=1080, size=54, outline=4, mv=70, ml=220, mr=220, words=7, chars=44),
 }
 AMBER_ASS = "&H0047B5FF&"   # #FFB547 as ASS BGR
+INK_ASS = "&H00261710&"     # #0E1726 as ASS BGR
+BOX_PAD_X, BOX_PAD_Y = 14, 8
+
+
+class WordBox:
+    """Cartoon mix: the spoken word sits in a bright amber box (word-by-word highlight).
+
+    The box is an ASS drawing on a layer under the caption, placed from Inter Bold's own widths, so it
+    lines up with libass's text. A line that might wrap keeps the plain amber-word highlight instead."""
+
+    def __init__(self, st):
+        from PIL import ImageFont
+        path = FONTS / "Inter-Bold.otf"
+        probe = ImageFont.truetype(str(path), 1000)
+        asc, desc = probe.getmetrics()
+        self.em = st["size"] * 1000 / (asc + desc)   # libass sizes a font by ascent + descent, not by em
+        self.font = ImageFont.truetype(str(path), max(1, round(self.em)))
+        self.st = st
+        self.width = st["resx"] - st["ml"] - st["mr"]
+        self.cx = st["ml"] + self.width / 2
+        self.bottom = st["resy"] - st["mv"]
+
+    def w(self, text):
+        return self.font.getlength(text)
+
+    def boxes(self, texts):
+        """[(x0, y0, x1, y1)] for each word of a one-line caption, or None if it might wrap."""
+        line = " ".join(texts)
+        total = self.w(line)
+        if total > self.width * 0.96:
+            return None
+        x = self.cx - total / 2
+        top = self.bottom - self.st["size"]
+        out = []
+        for i, t in enumerate(texts):
+            ww = self.w(t)
+            out.append((round(x - BOX_PAD_X), round(top - BOX_PAD_Y), round(x + ww + BOX_PAD_X), round(self.bottom + BOX_PAD_Y)))
+            x += ww + self.w(" ")
+        return out
+
+
+def box_event(start, end, box):
+    x0, y0, x1, y1 = box
+    r = 14
+    d = (f"m {x0 + r} {y0} l {x1 - r} {y0} b {x1} {y0} {x1} {y0} {x1} {y0 + r} l {x1} {y1 - r} b {x1} {y1} {x1} {y1} {x1 - r} {y1} "
+         f"l {x0 + r} {y1} b {x0} {y1} {x0} {y1} {x0} {y1 - r} l {x0} {y0 + r} b {x0} {y0} {x0} {y0} {x0 + r} {y0}")
+    return (f"Dialogue: 0,{ts_ass(start)},{ts_ass(end)},Cap,,0,0,0,,{{\\an7\\pos(0,0)\\p1\\bord5\\shad0"
+            f"\\1c{AMBER_ASS}\\3c{INK_ASS}}}{d}{{\\p0}}")
 PUNCT = re.compile(r"^[^\w]+$")
 
 
@@ -69,8 +117,9 @@ def clean(t):
     return t.replace("\\", "").replace("{", "(").replace("}", ")").replace("\n", " ")
 
 
-def build(script, tts):
+def build(script, tts, word_box=False):
     st = STYLE[script["format"]]
+    wb = WordBox(st) if word_box and script["format"] == "short" else None
     segs, total = timeline(script, tts)
     events, srt = [], []
     for seg in segs:
@@ -84,16 +133,24 @@ def build(script, tts):
             if end <= start:
                 end = start + 0.3
             srt.append((start, end, " ".join(clean(w["text"]) for w in ch)))
+            texts = [clean(x["text"]) for x in ch]
+            boxes = wb.boxes(texts) if wb else None
             for wi, w in enumerate(ch):
                 w_start = start if wi == 0 else w["start"]
                 w_end = ch[wi + 1]["start"] if wi + 1 < len(ch) else end
                 if w_end <= w_start:
                     continue
                 parts = []
-                for wj, x in enumerate(ch):
-                    t = clean(x["text"])
-                    parts.append(f"{{\\c{AMBER_ASS}}}{t}{{\\c&H00FAF7F5&}}" if wj == wi else t)
-                events.append(f"Dialogue: 0,{ts_ass(w_start)},{ts_ass(w_end)},Cap,,0,0,0,,{' '.join(parts)}")
+                for wj, t in enumerate(texts):
+                    if wj != wi:
+                        parts.append(t)
+                    elif boxes:   # dark word on the amber box
+                        parts.append(f"{{\\c{INK_ASS}\\bord0\\shad0}}{t}{{\\c&H00FAF7F5&\\bord{st['outline']}\\shad2}}")
+                    else:
+                        parts.append(f"{{\\c{AMBER_ASS}}}{t}{{\\c&H00FAF7F5&}}")
+                if boxes:
+                    events.append(box_event(w_start, w_end, boxes[wi]))
+                events.append(f"Dialogue: 1,{ts_ass(w_start)},{ts_ass(w_end)},Cap,,0,0,0,,{' '.join(parts)}")
     head = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {st['resx']}
@@ -118,12 +175,15 @@ def main(item):
     d = item_dir(item)
     script = load_item_script(item)
     tts = read_json(d / "tts.json")
-    ass, srt, n = build(script, tts)
+    cfg = read_json(d / "config.json") if (d / "config.json").exists() else {}
+    from pipeline import remotion_scenes
+    box = remotion_scenes.mode(cfg, item) == "mixed" and remotion_scenes.cartoon(cfg, item)
+    ass, srt, n = build(script, tts, word_box=box)
     if n == 0:
         raise PipelineError("no captions were made")
     (d / "captions.ass").write_text(ass, encoding="utf-8")
     (d / "captions.srt").write_text(srt, encoding="utf-8")
-    log(f"{item}: captions done, lines={n}")
+    log(f"{item}: captions done, lines={n}{', word box' if box else ''}")
 
 
 if __name__ == "__main__":

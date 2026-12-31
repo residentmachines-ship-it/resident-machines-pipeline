@@ -17,7 +17,7 @@ export const MOODS = ["calm", "happy", "worried", "tired", "confused", "proud"] 
 export const FACES = ["round", "dots", "wide"] as const; // eye style, chosen per video
 export type FaceStyle = (typeof FACES)[number];
 export type Mood = (typeof MOODS)[number];
-export const MACHINES = ["dishwasher", "fridge", "washer", "water_heater", "ac_unit", "toilet", "bulb", "panel", "box"] as const;
+export const MACHINES = ["dishwasher", "fridge", "washer", "water_heater", "ac_unit", "toilet", "bulb", "panel", "fuse_box", "box"] as const;
 export type Machine = (typeof MACHINES)[number];
 
 type Timed<T> = T & { t: number };
@@ -125,6 +125,7 @@ export const FACE_AT: Record<Machine, { x: number; y: number; size: number; dark
   toilet: { x: 0, y: -172, size: 0.85 },
   bulb: { x: 0, y: -75, size: 1.2 },
   panel: { x: 0, y: -142, size: 0.95 },
+  fuse_box: { x: 0, y: -130, size: 0.95 },
   box: { x: 0, y: 0, size: 1.35 },
 };
 
@@ -240,6 +241,20 @@ export const MachineBody: React.FC<{ machine: Machine; s: number; spin?: boolean
           )}
         </g>
       );
+    case "fuse_box":
+      return (
+        <g>
+          <rect x={-160} y={-230} width={320} height={460} rx={24} fill="#C9D3DF" {...o} />
+          <rect x={-128} y={-40} width={256} height={240} rx={16} fill={BODY} stroke={INK} strokeWidth={8} />
+          {[[-60, 20], [60, 20], [-60, 130], [60, 130]].map(([x, y], i) => (
+            <g key={i}>
+              <circle cx={x} cy={y} r={42} fill={TRIM} stroke={INK} strokeWidth={8} />
+              <circle cx={x} cy={y} r={24} fill={i === 1 ? "#FFE08A" : WHITE} stroke={INK} strokeWidth={5} />
+              <line x1={x - 14} x2={x + 14} y1={y} y2={y} stroke={INK} strokeWidth={4} />
+            </g>
+          ))}
+        </g>
+      );
     default:
       return <rect x={-180} y={-180} width={360} height={360} rx={50} fill={BODY} {...o} />;
   }
@@ -283,7 +298,9 @@ export const Toon: React.FC<{
 
 // ------------------------------------------------------------------ effects around a machine
 
-export const EFFECTS = ["heat", "cold", "water", "bubbles", "air", "steam", "glow", "sparkle"] as const;
+// current, rings and glow show invisible things (electricity flowing, a magnetic field, heat or light);
+// use them only where that is the point of the scene.
+export const EFFECTS = ["heat", "cold", "water", "bubbles", "air", "steam", "glow", "sparkle", "current", "rings"] as const;
 export type Effect = (typeof EFFECTS)[number];
 
 export const Effects: React.FC<{ list: Timed<{ kind: Effect }>[]; s: number; cx: number; cy: number; hw: number; hh: number; seed: string }> = ({
@@ -383,6 +400,48 @@ export const Effects: React.FC<{ list: Timed<{ kind: Effect }>[]; s: number; cx:
                 const y = cy + dy * hh;
                 return <path key={i} d={`M ${x - 120} ${y} q 40 -30 80 0 t 80 0`} fill="none" stroke={MINT} strokeWidth={9} strokeLinecap="round"
                   opacity={1 - ph} />;
+              })}
+            </g>
+          );
+        case "current": {
+          // soft glowing dots running round the machine, like electricity flowing along a wire
+          const path: [number, number][] = [[cx - hw * 1.12, cy + hh * 0.9], [cx - hw * 1.12, cy - hh * 1.05], [cx + hw * 1.12, cy - hh * 1.05],
+            [cx + hw * 1.12, cy + hh * 0.9]];
+          const segs = path.slice(1).map((p, i) => Math.hypot(p[0] - path[i][0], p[1] - path[i][1]));
+          const total = segs.reduce((a, b) => a + b, 0);
+          const at = (d: number): [number, number] => {
+            let rem = d % total;
+            for (let i = 0; i < segs.length; i++) {
+              if (rem <= segs[i]) {
+                const k = rem / segs[i];
+                return [path[i][0] + (path[i + 1][0] - path[i][0]) * k, path[i][1] + (path[i + 1][1] - path[i][1]) * k];
+              }
+              rem -= segs[i];
+            }
+            return path[path.length - 1];
+          };
+          return (
+            <g key={n} opacity={fade}>
+              <polyline points={path.map((p) => p.join(",")).join(" ")} fill="none" stroke={INK} strokeWidth={14} strokeLinejoin="round" opacity={0.5} />
+              {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+                const [x, y] = at(u * 420 + (i * total) / 8);
+                return (
+                  <g key={i}>
+                    <circle cx={x} cy={y} r={26} fill={AMBER} opacity={0.3} />
+                    <circle cx={x} cy={y} r={11} fill="#FFF3C4" />
+                  </g>
+                );
+              })}
+            </g>
+          );
+        }
+        case "rings":
+          return (
+            <g key={n} opacity={fade}>
+              {[0, 1, 2].map((i) => {
+                const ph = (u * 0.6 + i / 3) % 1;
+                return <ellipse key={i} cx={cx} cy={cy} rx={hw * (0.9 + ph * 0.9)} ry={hh * (0.8 + ph * 0.7)} fill="none" stroke={WHITE}
+                  strokeWidth={12 * (1 - ph)} opacity={0.8 * (1 - ph)} />;
               })}
             </g>
           );
@@ -583,6 +642,7 @@ export const PARTS: Record<Machine, Record<string, [number, number]>> = {
   toilet: { tank: [0, -165], lever: [-81, -215], bowl: [0, -60], base: [0, 190] },
   bulb: { glass: [0, -130], base: [0, 155] },
   panel: { breakers: [0, 80], switch: [-58, -13], door: [0, -200] },
+  fuse_box: { fuses: [60, 20], door: [0, -190] },
   box: { top: [0, -180], front: [0, 60] },
 };
 
@@ -661,3 +721,9 @@ export const camera = (s: number, zooms: { x: number; y: number; t: number }[], 
 
 /** The per-video look, picked by the pipeline so videos never share one template. */
 export type CartoonStyle = { palette: string; slot: number; transition: Transition; pointer: PointerStyle; face: FaceStyle };
+
+/** The colour of one palette slot (for scenes that split the screen). */
+export const toneOf = (palette: string | undefined, slot: number) => {
+  const pal = PALETTES[palette ?? "sunny"] ?? PALETTES.sunny;
+  return pal[((slot % pal.length) + pal.length) % pal.length];
+};

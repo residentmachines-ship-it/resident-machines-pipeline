@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from pipeline import autopilot, music, originality, remotion_scenes as rs, short_openings
+from pipeline import autopilot, captions, music, originality, remotion_scenes as rs, short_openings
 from pipeline.common import EXAMPLES, ROOT, load_script, validate_script
 
 
@@ -23,6 +23,7 @@ def fake_tts(s):
 
 EX = EXAMPLES / "TEST-SHORT-004.md"
 EX2 = EXAMPLES / "TEST-SHORT-005.md"
+EX3 = EXAMPLES / "TEST-SHORT-006.md"
 PARTS = ROOT / "remotion" / "src" / "kit" / "toon" / "parts.tsx"
 ON = {"renderer": "mixed", "cartoon_scenes": True}
 
@@ -333,6 +334,65 @@ class NoTemplateTest(unittest.TestCase):
         new["cartoon"]["opening"] = "question"   # same as the Short before it (and not what scene 1 does)
         per, _ = originality.check_batch([(new, "")], [prev])
         self.assertTrue(any("same cartoon opening" in w for w in per["RM-S041"]))
+
+
+class VersusTest(unittest.TestCase):
+    def setUp(self):
+        self.s = load_script(EX3)
+
+    def test_example_is_valid(self):
+        self.assertNotIn("_remotion_dropped", self.s)
+        self.assertEqual(short_openings.opening_of(self.s), ["versus"])
+        self.assertEqual(short_openings.style_problems(self.s, ON), [])
+
+    def test_only_for_comparison_topics(self):
+        s = copy.deepcopy(self.s)
+        s["hook_type"] = "question"
+        self.assertTrue(any("comparison topics only" in w for w in short_openings.style_problems(s, ON)))
+
+    def test_bad_side_dropped(self):
+        s = load_script(EX3)
+        s["scenes"][0]["remotion"]["left"]["label"] = "A very long label here"
+        validate_script(s)
+        self.assertEqual(len(s["_remotion_dropped"]), 1)
+
+    def test_props(self):
+        jobs = {i: p for i, _, p, _ in rs.plan("TEST-SHORT-006", self.s, fake_tts(self.s), Path(tempfile.mkdtemp()), ON)}
+        sp = jobs[1]["spec"]
+        self.assertEqual((sp["left"]["machine"], sp["right"]["machine"]), ("fuse_box", "panel"))
+        self.assertLessEqual(sp["vs_t"], sp["right"]["t"] + 0.01)
+        self.assertEqual(jobs[5]["spec"]["right"]["moods"][0]["t"], 0.0)
+        self.assertEqual(jobs[2]["spec"]["effects"][0]["kind"], "current")
+
+    def test_three_samples_all_differ(self):
+        looks = [originality.look(load_script(p)) for p in (EX, EX2, EX3)]
+        for k in ("palette", "opening", "pointer", "face", "transition"):
+            self.assertEqual(len({lk[k] for lk in looks}), 3, k)
+
+
+class WordBoxTest(unittest.TestCase):
+    def setUp(self):
+        self.s = load_script(EX3)
+
+    def test_box_under_every_spoken_word(self):
+        ass, _, n = captions.build(self.s, fake_tts(self.s), word_box=True)
+        boxes = [ln for ln in ass.splitlines() if ln.startswith("Dialogue: 0,") and "\\p1" in ln]
+        words = [ln for ln in ass.splitlines() if ln.startswith("Dialogue: 1,")]
+        self.assertGreater(n, 0)
+        self.assertEqual(len(boxes), len(words))
+
+    def test_off_keeps_the_old_captions(self):
+        ass, _, _ = captions.build(self.s, fake_tts(self.s))
+        self.assertNotIn("\\p1", ass)
+
+    def test_boxes_follow_each_other_left_to_right(self):
+        st = captions.STYLE["short"]
+        b = captions.WordBox(st).boxes(["the", "same", "job."])
+        self.assertTrue(b[0][2] < b[1][2] < b[2][2])
+        self.assertTrue(all(st["ml"] - 20 <= x0 and x1 <= st["resx"] - st["mr"] + 20 for x0, _, x1, _ in b))
+
+    def test_too_wide_falls_back(self):
+        self.assertIsNone(captions.WordBox(captions.STYLE["short"]).boxes(["extraordinarily", "uncomfortable", "machines"]))
 
 
 class MusicRotationTest(unittest.TestCase):

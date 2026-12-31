@@ -30,17 +30,17 @@ from pipeline.common import (FONTS, FORMATS, ROOT, PipelineError, is_test, item_
                              timeline, write_json)
 
 FPS = 30
-CARTOON = ("toon", "wrongright", "tally")   # cartoon mix: only with config.yaml cartoon_scenes: true
+CARTOON = ("toon", "wrongright", "tally", "versus")   # cartoon mix: only with config.yaml cartoon_scenes: true
 KIT = ("number", "bars", "thermo", "cycle", "steps", "reveal") + CARTOON
 # Must match remotion/src/kit/toon/parts.tsx (tests/test_cartoon.py checks both lists).
-MACHINES = ("dishwasher", "fridge", "washer", "water_heater", "ac_unit", "toilet", "bulb", "panel", "box")
+MACHINES = ("dishwasher", "fridge", "washer", "water_heater", "ac_unit", "toilet", "bulb", "panel", "fuse_box", "box")
 MOODS = ("calm", "happy", "worried", "tired", "confused", "proud")   # mild only: no shocked or scared faces
-EFFECTS = ("heat", "cold", "water", "bubbles", "air", "steam", "glow", "sparkle")
+EFFECTS = ("heat", "cold", "water", "bubbles", "air", "steam", "glow", "sparkle", "current", "rings")
 ICONS = ("drop", "jug", "bolt", "flame", "snow", "clock", "plate", "shirt", "bulb", "leaf", "house")
 # The per-video look (no-template rule): a script-level `cartoon:` block picks these; anything left out is
 # picked from the id. Names must match remotion/src/kit/toon/parts.tsx (tests/test_cartoon.py checks).
 PALETTES = ("sunny", "citrus", "ocean", "sorbet", "meadow")   # 3 bright colours each; navy stays for the end card
-OPENINGS = ("question", "wrong_way_first", "surprising_number", "close_up")
+OPENINGS = ("question", "wrong_way_first", "surprising_number", "close_up", "versus")
 POINTERS = ("arrow", "wand", "ring")
 FACES = ("round", "dots", "wide")
 TRANSITIONS = ("pop", "slide", "wipe")
@@ -54,6 +54,7 @@ PARTS = {                         # where a pointer can tap or the camera can zo
     "toilet": ("tank", "lever", "bowl", "base"),
     "bulb": ("glass", "base"),
     "panel": ("breakers", "switch", "door"),
+    "fuse_box": ("fuses", "door"),
     "box": ("top", "front"),
 }
 BEAT_GAP = 1.8                    # longest quiet stretch in a cartoon scene before a beat is added (seconds)
@@ -188,6 +189,23 @@ def validate_block(sc, idx, fmt):
         w, g = r["wrong"].get("cue"), r["right"].get("cue")
         if w is not None and g is not None:
             _need(motion_pos(g, narr) > motion_pos(w, narr), idx, "the right way must be spoken after the wrong way")
+    elif kind == "versus":
+        for side in ("left", "right"):
+            sd = r.get(side)
+            _need(isinstance(sd, dict), idx, f"versus needs {side}: {{machine, label}}")
+            _need(sd.get("machine") in MACHINES, idx, "machine must be one of " + ", ".join(MACHINES))
+            _text(sd.get("label"), idx, f"{side} label", 14)
+            _timed(sd, idx, narr, side)
+            lines = sd.get("lines") or []
+            _need(len(lines) <= 3, idx, f"versus {side} takes 3 lines or fewer")
+            for ln in lines:
+                _text(ln.get("text"), idx, "versus line", 24)
+                _timed(ln, idx, narr, "versus line")
+            for m in sd.get("moods") or []:
+                _need(isinstance(m, dict) and m.get("mood") in MOODS, idx, "mood must be one of " + ", ".join(MOODS))
+                _timed(m, idx, narr, "mood")
+        if r.get("vs_cue") is not None:
+            _need(motion.cue_in_text(r["vs_cue"], narr), idx, "vs_cue is not spoken in this scene")
     elif kind == "tally":
         groups = r.get("groups") or []
         _need(1 <= len(groups) <= 2, idx, "tally needs 1 or 2 groups")
@@ -323,6 +341,18 @@ def scene_props(item, s, sc, index, words, dur, frames, image=None):
         if g["t"] < w["t"] + 0.8:
             g["t"] = round(min(dur - 0.5, w["t"] + 0.8), 3)  # the right way always comes after the wrong way
         spec.update(machine=r["machine"], wrong=w, right=g)
+    elif kind == "versus":
+        sides = timed([r["left"], r["right"]])
+        for sd, src in zip(sides, (r["left"], r["right"])):
+            if src.get("lines"):
+                sd["lines"] = timed(src["lines"])
+            if src.get("moods"):
+                sd["moods"] = timed(src["moods"])
+                if src["moods"][0].get("cue") is None and src["moods"][0].get("start") is None:
+                    sd["moods"][0]["t"] = 0.0
+        t_vs = motion.cue_time(r["vs_cue"], words) if r.get("vs_cue") else None
+        spec.update(left=sides[0], right=sides[1],
+                    vs_t=round(t_vs, 3) if t_vs is not None else round(min(sides[1]["t"], 0.6), 3))
     elif kind == "tally":
         spec.update(groups=timed(r["groups"]))
         if r.get("each"):
@@ -372,9 +402,12 @@ def event_times(spec):
     out = []
     for key in ("words", "moods", "say", "effects", "points", "zoom"):
         out += [e["t"] for e in spec.get(key) or [] if isinstance(e, dict) and "t" in e]
-    for key in ("wrong", "right"):
+    for key in ("wrong", "right", "left"):
         if isinstance(spec.get(key), dict):
             out.append(spec[key]["t"])
+            out += [e["t"] for e in spec[key].get("lines") or []]
+    if "vs_t" in spec:
+        out.append(spec["vs_t"])
     for g in spec.get("groups") or []:
         n = max(1, int(-(-g["value"] // 1)))
         spread = min(2.2, 0.1 * n + 0.4)
