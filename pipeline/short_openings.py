@@ -79,8 +79,48 @@ def cartoon_on(cfg):
     return str(cfg.get("renderer", "classic")).strip().lower() == "mixed" and cfg.get("cartoon_scenes") is True
 
 
+REAL = ("photo", "photovs")
+DRAWN = ("toon", "tally", "versus", "inside")   # code-drawn pictures: fail Balu's realism check (Dec 31)
+
+
+def real_on(cfg):
+    cfg = cfg or {}
+    return str(cfg.get("renderer", "classic")).strip().lower() == "mixed" and cfg.get("realistic_scenes") is True
+
+
+def is_realistic(script):
+    lk = script.get("look")
+    return isinstance(lk, dict) and lk.get("mode") == "realistic"
+
+
+def realism_problems(script, cfg):
+    """Realistic look: every picture is a photo; only chips, glow, big words and subtitles go on top."""
+    if script.get("format") != "short" or not real_on(cfg) or not is_realistic(script):
+        return []
+    why = []
+    scenes = script.get("scenes") or []
+    slides = [i for i, sc in enumerate(scenes, 1) if (sc.get("visual") or {}).get("type") == "card"
+              and (sc.get("narration") or "").strip() and not isinstance(sc.get("remotion"), dict)]
+    if len(slides) > MAX_TEXT_SLIDES:
+        why.append(f"{len(slides)} text slides (scenes {', '.join(map(str, slides))}); keep {MAX_TEXT_SLIDES} at most")
+    kinds = []
+    for i, sc in enumerate(scenes, 1):
+        r = sc.get("remotion") if isinstance(sc.get("remotion"), dict) else {}
+        k = r.get("scene")
+        kinds.append(k)
+        if k in DRAWN:
+            why.append(f"scene {i}: {k} is a drawn picture; the realistic look takes photo scenes only")
+        elif (sc.get("visual") or {}).get("type") == "diagram" and k not in REAL:
+            why.append(f"scene {i}: a diagram is a drawn picture; use a photo scene")
+    if not any(k in REAL for k in kinds):
+        why.append("realistic look: the Short needs photo scenes")
+    return why
+
+
 def text_slide_problems(script, cfg):
     """Cartoon mix: no plain text slides in a Short (empty list = fine, or the cartoon mix is off)."""
+    if is_realistic(script):
+        return realism_problems(script, cfg)
     if script.get("format") != "short" or not cartoon_on(cfg):
         return []
     why = []
@@ -115,8 +155,12 @@ def opening_of(script):
         found.append("surprising_number")
     if kind == "toon" and r.get("zoom"):
         found.append("close_up")
-    if kind == "versus":
+    if kind in ("versus", "photovs"):
         found.append("versus")
+    if kind == "photo" and r.get("move") in ("push_in", "turn"):
+        found.append("close_up")
+    if kind == "photo" and any(re.search(r"\d", str(w.get("text"))) for w in r.get("words") or []):
+        found.append("surprising_number")
     sentence = re.split(r"(?<=[.!?])\s", line, maxsplit=1)[0] if line else ""
     if sentence.endswith("?"):
         found.append("question")
@@ -125,18 +169,22 @@ def opening_of(script):
 
 def style_problems(script, cfg):
     """Cartoon mix on: the Short names its look, and its opening is what scene 1 really does."""
-    if script.get("format") != "short" or not cartoon_on(cfg):
+    if script.get("format") != "short":
         return []
-    c = script.get("cartoon") if isinstance(script.get("cartoon"), dict) else {}
+    real = is_realistic(script)
+    if not (real_on(cfg) if real else cartoon_on(cfg)):
+        return []
+    name, key = ("look", "grade") if real else ("cartoon", "palette")
+    c = script.get(name) if isinstance(script.get(name), dict) else {}
     why = []
-    for k in ("palette", "opening"):
+    for k in (key, "opening"):
         if not c.get(k):
-            why.append(f"cartoon mix is on: set cartoon: {k} (no-template rule)")
+            why.append(f"{'realistic look' if real else 'cartoon mix'} is on: set {name}: {k} (no-template rule)")
     op = c.get("opening")
     if op and op not in opening_of(script):
-        why.append(f"cartoon opening is {op}, but scene 1 does not open that way")
-    uses_vs = any(isinstance(sc.get("remotion"), dict) and sc["remotion"].get("scene") == "versus"
+        why.append(f"{name} opening is {op}, but scene 1 does not open that way")
+    uses_vs = any(isinstance(sc.get("remotion"), dict) and sc["remotion"].get("scene") in ("versus", "photovs")
                   for sc in script.get("scenes") or [])
     if uses_vs and script.get("hook_type") != "comparison":
-        why.append("versus scenes are for comparison topics only (hook_type: comparison)")
+        why.append("vs scenes are for comparison topics only (hook_type: comparison)")
     return why

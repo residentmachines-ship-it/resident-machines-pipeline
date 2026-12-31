@@ -109,3 +109,34 @@ class RealLookGateTest(unittest.TestCase):
         why = originality.look_variety(batch)
         self.assertTrue(any("camera" in w for w in why), why)
         self.assertTrue(any("focus" in w for w in why), why)
+
+
+class RealismCheckTest(unittest.TestCase):
+    def setUp(self):
+        from pipeline import short_openings
+        self.so = short_openings
+
+    def test_preview_passes(self):
+        s = preview()
+        self.assertEqual(self.so.text_slide_problems(s, ON), [])
+        self.assertEqual(self.so.style_problems(s, ON), [])
+
+    def test_drawn_scene_fails(self):
+        s = preview()
+        s["scenes"][2]["remotion"] = {"scene": "tally", "groups": []}
+        why = self.so.text_slide_problems(s, ON)
+        self.assertTrue(any("drawn" in w for w in why), why)
+
+    def test_photovs_needs_a_comparison(self):
+        s = preview()
+        s["scenes"][1]["remotion"] = {"scene": "photovs", "right_scene": 3,
+                                      "left": {"label": "A"}, "right": {"label": "B"}}
+        why = self.so.style_problems(s, ON)
+        self.assertTrue(any("comparison" in w for w in why), why)
+        s["hook_type"] = "comparison"
+        self.assertFalse(any("comparison" in w for w in self.so.style_problems(s, ON)))
+
+    def test_off_means_no_checks(self):
+        s = preview()
+        s["scenes"][2]["remotion"] = {"scene": "tally", "groups": []}
+        self.assertEqual(self.so.text_slide_problems(s, {"renderer": "mixed"}), [])
