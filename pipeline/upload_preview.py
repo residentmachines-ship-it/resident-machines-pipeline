@@ -64,7 +64,7 @@ def main():
     if "meta" in files and files["meta"] != files["youtube"]:
         uploads.append(files["meta"])
     for extra in ("thumbnail.jpg", "label_check.jpg", "review_sheet.jpg", "captions.srt", "qc.json", "voice_report.json",
-                  "metadata.json"):
+                  "metadata.json", "check_small.mp4", "frames_sheet.jpg"):
         if (d / extra).exists():
             uploads.append(d / extra)
     if a.dry_run:

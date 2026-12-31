@@ -190,6 +190,10 @@ def validate_block(sc, idx, fmt):
             _timed(e, idx, narr, "effect")
     elif kind == "wrongright":
         _need(r.get("machine", "box") in MACHINES, idx, "machine must be one of " + ", ".join(MACHINES))
+        if r.get("from_scene") is not None:
+            _need(isinstance(r["from_scene"], int) and r["from_scene"] >= 1, idx, "from_scene is the number of a flux scene")
+        if isinstance(r.get("wrong"), dict) and r["wrong"].get("point") is not None:
+            _pt(r["wrong"]["point"], idx, "cross point (put it on the mistake itself)", 0.15, 0.85)
         for side in ("wrong", "right"):
             el = r.get(side)
             _need(isinstance(el, dict), idx, f"wrongright needs {side}: {{text, cue}}")

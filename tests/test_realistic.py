@@ -163,10 +163,18 @@ class MixTest(unittest.TestCase):
         self.assertIsNone(s.get("_remotion_dropped"))
         jobs = {i: p for i, _, p, _ in rs.plan("TEST-SHORT-008", s, fake_tts(s), with_pictures(6), ON)}
         self.assertEqual(jobs[3]["kind"], "rwrongright")
-        self.assertEqual(jobs[3]["spec"]["image"], "plate_03.png")
+        self.assertEqual(jobs[3]["spec"]["image"], "plate_02.png")
         self.assertLess(jobs[3]["spec"]["wrong"]["t"], jobs[3]["spec"]["right"]["t"])
 
     def test_pinned_chip_keeps_its_dot_on_the_part(self):
         s = load_script(EXAMPLES / "TEST-SHORT-008.md")
         jobs = {i: p for i, _, p, _ in rs.plan("TEST-SHORT-008", s, fake_tts(s), with_pictures(6), ON)}
-        self.assertEqual(jobs[4]["spec"]["chips"][0]["point"], [0.5, 0.7])
+        self.assertEqual(jobs[4]["spec"]["chips"][0]["point"], [0.5, 0.52])
+
+
+class WrongRightCrossTest(unittest.TestCase):
+    def test_cross_sits_on_the_mistake_and_reuses_the_sink_photo(self):
+        s = load_script(EXAMPLES / "TEST-SHORT-008.md")
+        jobs = {i: p for i, _, p, _ in rs.plan("TEST-SHORT-008", s, fake_tts(s), with_pictures(6), ON)}
+        self.assertEqual(jobs[3]["spec"]["image"], "plate_02.png")
+        self.assertEqual(jobs[3]["spec"]["wrong"]["point"], [0.63, 0.3])

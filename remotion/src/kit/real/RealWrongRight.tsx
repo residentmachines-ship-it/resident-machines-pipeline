@@ -8,7 +8,7 @@ import { CORAL, Glass, MINT, Photo, RealPill, RealStage, RealStyle, RealWords, W
 // wrong one is crossed out when the right one arrives.
 export type RealWrongRightSpec = {
   image?: string;
-  wrong: { text: string; t: number };
+  wrong: { text: string; t: number; point?: [number, number] };
   right: { text: string; t: number };
   dur: number;
   words?: { text: string; t: number }[];
@@ -49,7 +49,7 @@ export const RealWrongRightScene: React.FC<KitProps<RealWrongRightSpec>> = ({ la
       <svg width={z.w} height={z.h} style={{ position: "absolute", inset: 0, opacity: pw * (1 - cross) }}>
         {[[-1, 1], [1, 1]].map(([a], i) => {
           const L = z.w * 0.34;
-          const cx = z.w * 0.5, cy = z.h * 0.27;
+          const cx = z.w * (spec.wrong.point?.[0] ?? 0.5), cy = z.h * (spec.wrong.point?.[1] ?? 0.27);
           const k = prog(frame, fps, spec.wrong.t + 0.15 + i * 0.18, spec.wrong.t + 0.4 + i * 0.18);
           return <line key={i} x1={cx - a * L / 2} y1={cy - L / 2} x2={cx - a * L / 2 + a * L * k} y2={cy - L / 2 + L * k}
             stroke={CORAL} strokeWidth={34} strokeLinecap="round" style={{ filter: "drop-shadow(0 8px 16px rgba(0,0,0,0.45))" }} />;

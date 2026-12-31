@@ -192,6 +192,9 @@ jobs:
       - name: 7b Review sheet (one frame per scene beside its narration, for Gate 3; never blocks)
         continue-on-error: true
         run: python -m pipeline.review_sheet "$ITEM"
+      - name: 7c Small check copy and frames sheet (TEST- items only; never blocks)
+        continue-on-error: true
+        run: python -m pipeline.check_copy "$ITEM"
       - name: 8 Upload preview to Drive previews/ (calendar RENDERED; test items Drive only)
         run: bash pipeline/retry.sh upload python -m pipeline.upload_preview "$ITEM"
       - name: Mark FAILED on any error (nothing is published)
