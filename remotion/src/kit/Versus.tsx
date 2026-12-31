@@ -7,6 +7,8 @@ import { BigWords, CartoonStyle, Machine, Mood, Pill, Stage, Toon, camera, toneO
 // Cartoon mix, comparison topics only (hook_type: comparison): two machines side by side on two colours,
 // a big "VS" badge that pops in, then 1 to 3 short facts under each side as the voice says them.
 export type VersusSide = { machine: Machine; label: string; t: number; lines?: { text: string; t: number }[]; moods?: { mood: Mood; t: number }[] };
+const VS_SCALE = 0.8;
+
 export type VersusSpec = { left: VersusSide; right: VersusSide; vs_t: number; style?: CartoonStyle; words?: { text: string; t: number }[]; beats?: number[] };
 
 const Side: React.FC<{ side: VersusSide; x: number; w: number; top: number; s: number; frame: number; fps: number; seed: string; face?: CartoonStyle["face"] }> = ({
@@ -22,7 +24,7 @@ const Side: React.FC<{ side: VersusSide; x: number; w: number; top: number; s: n
 }) => {
   const p = prog(frame, fps, side.t, side.t + 0.45, easeBack);
   const lines = side.lines ?? [];
-  const scale = 0.62;
+  const scale = VS_SCALE;
   const cy = top + 250 * scale + 30;
   return (
     <>
@@ -41,7 +43,7 @@ const Side: React.FC<{ side: VersusSide; x: number; w: number; top: number; s: n
         const q = prog(frame, fps, ln.t, ln.t + 0.35, easeBack);
         if (q <= 0) return null;
         return (
-          <div key={i} style={{ position: "absolute", left: x + 10, width: w - 20, top: cy + 250 * scale + 150 + i * 100, textAlign: "center",
+          <div key={i} style={{ position: "absolute", left: x + 10, width: w - 20, top: cy + 250 * scale + 140 + i * 70, textAlign: "center",
             opacity: q, translate: `0px ${interpolate(q, [0, 1], [24, 0])}px`, color: INK, fontWeight: 800, fontSize: 40, lineHeight: 1.1 }}>
             <span style={{ background: "rgba(255,255,255,0.85)", borderRadius: 16, padding: "6px 14px", boxDecorationBreak: "clone" }}>{ln.text}</span>
           </div>
@@ -75,7 +77,7 @@ export const VersusScene: React.FC<KitProps<VersusSpec>> = ({ pillar, seed, spec
         <Side side={spec.left} x={z.x0 - 10} w={half} top={top} s={s} frame={frame} fps={fps} seed={`${seed}:L`} face={spec.style?.face} />
         <Side side={spec.right} x={mid + 10} w={half} top={top} s={s} frame={frame} fps={fps} seed={`${seed}:R`} face={spec.style?.face} />
         {vs > 0 ? (
-          <div style={{ position: "absolute", left: mid - 95, top: top + 150, width: 190, height: 190, borderRadius: "50%", background: INK,
+          <div style={{ position: "absolute", left: mid - 95, top: top + 250 * VS_SCALE + 30 - 95, width: 190, height: 190, borderRadius: "50%", background: INK,
             border: `10px solid ${WHITE}`, color: WHITE, fontWeight: 800, fontSize: 92, display: "flex", alignItems: "center", justifyContent: "center",
             scale: interpolate(vs, [0, 1], [0.2, 1]), rotate: `${-8 + wobble}deg` }}>
             VS
