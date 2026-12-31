@@ -10,7 +10,7 @@ export const GRADES = ["daylight", "warm", "cool", "golden", "crisp"] as const;
 export type Grade = (typeof GRADES)[number];
 export const FOCUS = ["ring", "spotlight", "bracket"] as const;
 export type Focus = (typeof FOCUS)[number];
-export const CAMERAS = ["push_in", "pan", "tilt", "pull_out"] as const;
+export const CAMERAS = ["push_in", "pan", "tilt", "pull_out", "turn"] as const;
 export type Camera = (typeof CAMERAS)[number];
 export const TRANSITIONS = ["pop", "slide", "wipe"] as const;
 export type Transition = (typeof TRANSITIONS)[number];
@@ -60,10 +60,16 @@ export const cameraAt = (s: number, dur: number, move: Camera, seed: string, bea
     fx = interpolate(a, [0, 1], [0.5, focus.x]);
     fy = interpolate(a, [0, 1], [0.5, focus.y]);
   }
+  let ry = 0;
+  if (move === "turn") {
+    // a slow real turn of the object, as on a turntable in a studio
+    k = interpolate(u, [0, 1], [1.08, 1.14]);
+    ry = interpolate(u, [0, 1], [-9, 9]) * dir;
+  }
   for (const b of beats) {
     if (s >= b && s < b + 0.4) k *= interpolate(s, [b, b + 0.14, b + 0.4], [1, 1.035, 1]);
   }
-  return { k, dx, dy, fx, fy };
+  return { k, dx, dy, fx, fy, ry };
 };
 
 /** A photo plate filling the frame with the camera move, the grade, a vignette and a soft light sweep. */
@@ -86,13 +92,14 @@ export const Photo: React.FC<{
   const W = w ?? cfg.width;
   const H = h ?? cfg.height;
   const c = cameraAt(s, dur, move, seed, beats, focus);
-  const sweep = ((s * 0.22 + seeded(seed, 5)) % 1.6) - 0.3;
+  const sweep = move === "turn" ? interpolate(s, [0, Math.max(1, dur)], [-0.2, 1.2]) : ((s * 0.22 + seeded(seed, 5)) % 1.6) - 0.3;
   return (
     <div style={{ position: "absolute", left: x, top: 0, width: W, height: H, overflow: "hidden" }}>
       <Img src={staticFile(src)} style={{ position: "absolute", width: W, height: H, objectFit: "cover",
         transformOrigin: `${c.fx * 100}% ${c.fy * 100}%`, scale: c.k, translate: `${c.dx * W}px ${c.dy * H}px`,
+        transform: c.ry ? `perspective(1800px) rotateY(${c.ry}deg)` : undefined,
         filter: `${gradeFilter(grade)}${blur ? ` blur(${blur}px)` : ""}` }} />
-      <div style={{ position: "absolute", inset: 0, background: `linear-gradient(115deg, transparent ${sweep * 100 - 12}%, rgba(255,255,255,0.13) ${sweep * 100}%, transparent ${sweep * 100 + 12}%)` }} />
+      <div style={{ position: "absolute", inset: 0, mixBlendMode: "screen", background: `linear-gradient(115deg, transparent ${sweep * 100 - 12}%, rgba(255,255,255,${move === "turn" ? 0.28 : 0.13}) ${sweep * 100}%, transparent ${sweep * 100 + 12}%)` }} />
       <div style={{ position: "absolute", inset: 0, background: "radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,0.42) 100%)" }} />
       {dim ? <div style={{ position: "absolute", inset: 0, background: `rgba(8,12,20,${dim})` }} /> : null}
     </div>
@@ -280,3 +287,43 @@ export const Glass: React.FC<{ children: React.ReactNode; style?: React.CSSPrope
 );
 
 export { AMBER, ICE, INK, MINT, WHITE, clamp, easeBack, easeOut, prog, seeded };
+
+
+/** A small frosted label chip with a glowing dot, pinned to a part as it is named. With pin, a short
+ *  line runs from the chip to the part's spot (checked on label_check.jpg first); without, the chip sits
+ *  beside the spot. */
+export const Chip: React.FC<{ text: string; x: number; y: number; t: number; s: number; pin?: boolean; side?: "left" | "right"; w: number; h: number }> = ({
+  text,
+  x,
+  y,
+  t,
+  s,
+  pin = false,
+  side,
+  w,
+  h,
+}) => {
+  const u = s - t;
+  if (u < 0) return null;
+  const a = interpolate(u, [0, 0.35], [0, 1], { ...clamp, easing: easeBack });
+  const right = side ? side === "right" : x < w * 0.5;
+  const cx = right ? Math.min(x + 150, w * 0.78) : Math.max(x - 150, w * 0.12);
+  const cy = Math.max(h * 0.2, y - 130);
+  return (
+    <>
+      {pin ? (
+        <svg width={w} height={h} style={{ position: "absolute", inset: 0, opacity: a }}>
+          <line x1={x} y1={y} x2={cx} y2={cy} stroke={WHITE} strokeWidth={4} opacity={0.9} />
+          <circle cx={x} cy={y} r={12} fill={WHITE} style={{ filter: "drop-shadow(0 0 10px rgba(127,211,255,0.95))" }} />
+        </svg>
+      ) : null}
+      <div style={{ position: "absolute", left: cx, top: cy, translate: `${right ? "0%" : "-100%"} -50%`, opacity: a,
+        scale: interpolate(a, [0, 1], [0.85, 1]) }}>
+        <Glass style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 24px", borderRadius: 40, fontWeight: 800, fontSize: 46 }}>
+          <span style={{ width: 22, height: 22, borderRadius: "50%", background: ICE, boxShadow: "0 0 14px rgba(127,211,255,0.9)" }} />
+          {text}
+        </Glass>
+      </div>
+    </>
+  );
+};

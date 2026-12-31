@@ -1,42 +1,54 @@
 ---
-# TEST ITEM: 10-second realistic preview (Balu, Dec 31: "can you give me small sample like 5 to 10 sec").
-# realistic_scenes look: photo-real FLUX picture with a real camera move, a realistic count over the blurred
-# photo, amber word box captions. TEST- ids are never written to the calendar and can never be published.
+# TEST ITEM: 10-second realistic preview (Balu, Dec 31). Realism check: every scene is a photo-real picture;
+# only chips, glow, big words and subtitles are drawn, on top. TEST- ids never reach the calendar or a platform.
+# A: studio hero turn. B: real kitchen photo with a "Spray arm" chip and glowing water. C: close-up of the
+# small pool of water at the bottom, glowing.
 id: TEST-SHORT-007
 format: short
-title: "You can skip rinsing your dishes"
+title: "What really cleans your dishes"
 description: |
-  Rinsing plates before the dishwasher mostly wastes water. Realistic-look preview.
+  A spray arm shoots hot water at every plate, and a small pool of water at the bottom is reused again and
+  again. Realistic-look preview.
 pillar: "60-Second Machine"
-tags: [dishwasher, how it works, saving water]
+tags: [dishwasher, how it works]
 ai_disclosure: true
 safety_line: true
 music: auto
 music_mood: ""
 speed: 1.0
-look: {mode: realistic, grade: warm, opening: question, focus: ring, camera: push_in, transition: pop}
+look: {mode: realistic, grade: warm, opening: close_up, focus: ring, camera: push_in, transition: pop}
 scenes:
-  - narration: "Rinsing dishes first? Most of the time, you can skip it."
-    visual: {type: flux, style: photo, prompt: "a modern stainless steel dishwasher with its door open and the lower rack pulled out holding clean white plates, built into a bright home kitchen, soft morning daylight"}
+  - narration: "Here's what really cleans your dishes."
+    visual: {type: flux, style: studio, light: "soft warm amber", prompt: "a modern stainless steel built-in dishwasher with the door closed, seen from the front and slightly to the side"}
     remotion:
       scene: photo
+      move: turn
       words:
-        - {text: "Rinse first?"}
-        - {text: "Skip it!", cue: "skip it"}
-      focus:
-        - {point: [0.5, 0.6], size: 0.24, cue: "skip it"}
-  - narration: "Efficient dishwashers use three and a half gallons or less."
-    visual: {type: card, big: "3.5 gallons", title: "or less per load"}
+        - {text: "What cleans?"}
+  - narration: "A spinning spray arm shoots hot water up at every plate."
+    visual: {type: flux, style: photo, prompt: "the inside of an open dishwasher in a home kitchen, lower rack pulled out with white plates, the spray arm under the rack spraying fans of water upward"}
     remotion:
-      scene: tally
-      backdrop: 1
-      each: "1 jug = 1 gallon"
+      scene: photo
+      move: push_in
       words:
-        - {text: "Efficient", cue: "efficient dishwashers"}
-        - {text: "3.5 gallons", cue: "three and a half"}
-      groups:
-        - {value: 3.5, display: "3.5", icon: jug, label: "gallons per load", cue: "three and a half"}
+        - {text: "Hot water", cue: "hot water"}
+      chips:
+        - {text: "Spray arm", point: [0.5, 0.72], cue: "spray arm"}
+      glow:
+        - {kind: water, path: [[0.32, 0.74], [0.4, 0.6], [0.5, 0.48]], cue: "shoots hot water"}
+        - {kind: water, path: [[0.68, 0.74], [0.6, 0.6], [0.5, 0.48]], cue: "every plate"}
+  - narration: "Underneath, a small pool of water gets used again and again."
+    visual: {type: flux, style: macro, prompt: "the bottom of an empty dishwasher tub with a small shallow pool of clean water around the round metal filter, water droplets on stainless steel"}
+    remotion:
+      scene: photo
+      move: pull_out
+      words:
+        - {text: "Small pool", cue: "small pool"}
+        - {text: "Used again", cue: "again and again"}
+      glow:
+        - {kind: water, path: [[0.3, 0.62], [0.5, 0.58], [0.7, 0.62], [0.5, 0.68], [0.3, 0.62]], cue: "small pool"}
 sources:
   - "Test item: sources are checked before any real script (Gate 2)"
 ---
-Realistic preview. Fact as published by ENERGY STAR: certified standard dishwashers use 3.5 gallons or less a cycle.
+Realistic preview. Plain facts: a dishwasher's spray arms spin and spray water up at the dishes; a small amount
+of water collects at the bottom (the sump) and the pump sends it round again during each wash.

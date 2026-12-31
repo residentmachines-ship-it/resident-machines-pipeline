@@ -2,7 +2,7 @@ import React from "react";
 import { useCurrentFrame, useVideoConfig } from "remotion";
 import { useZone } from "../../lib";
 import type { KitProps } from "../../SceneRouter";
-import { Camera, FocusMark, Glow, GlowKind, Photo, RealPill, RealStage, RealStyle, RealWords } from "./lib";
+import { Camera, Chip, FocusMark, Glow, GlowKind, Photo, RealPill, RealStage, RealStyle, RealWords } from "./lib";
 
 // Realistic: the scene's own photo-real picture with a real camera move, a focus mark on the part as
 // it is named, invisible things glowing on top, and big spoken words.
@@ -13,6 +13,7 @@ export type PhotoSpec = {
   words?: { text: string; t: number }[];
   focus?: { point: [number, number]; size?: number; t: number }[];
   glow?: { kind: GlowKind; path: [number, number][]; t: number }[];
+  chips?: { text: string; point: [number, number]; pin?: boolean; side?: "left" | "right"; t: number }[];
   beats?: number[];
   style?: RealStyle;
 };
@@ -34,6 +35,9 @@ export const PhotoScene: React.FC<KitProps<PhotoSpec>> = ({ pillar, seed, spec }
       ))}
       {focus.map((f, i) => (
         <FocusMark key={i} x={f.point[0] * w} y={f.point[1] * h} r={(f.size ?? 0.12) * w} t={f.t} s={s} style={st?.focus} w={w} h={h} />
+      ))}
+      {(spec.chips ?? []).map((c, i) => (
+        <Chip key={i} text={c.text} x={c.point[0] * w} y={c.point[1] * h} t={c.t} s={s} pin={c.pin} side={c.side} w={w} h={h} />
       ))}
       <RealPill pillar={pillar} x={z.x0} y={z.y0 - 60} w={z.w} />
       <RealWords words={spec.words ?? []} s={s} frame={frame} fps={fps} x={z.x0} y={z.y0 + 30} w={z.x1 - z.x0} />

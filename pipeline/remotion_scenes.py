@@ -35,7 +35,7 @@ REAL = ("photo", "photovs", "inside")                  # realistic look: only wi
 REAL_VARIANT = {"tally": "rtally", "wrongright": "rwrongright"}   # drawn realistic in a realistic video
 GRADES = ("daylight", "warm", "cool", "golden", "crisp")
 FOCUS = ("ring", "spotlight", "bracket")
-CAMERAS = ("push_in", "pan", "tilt", "pull_out")
+CAMERAS = ("push_in", "pan", "tilt", "pull_out", "turn")
 GLOWS = ("heat", "current", "water", "light")
 SUBJECTS = ("wire", "fuse", "pipe")
 INSIDE_EVENTS = ("flow", "heat", "melt", "cloudy", "sense")
@@ -408,7 +408,7 @@ def scene_props(item, s, sc, index, words, dur, frames, image=None):
         spec.update(image=image, highlights=timed(r["highlights"]))
     elif kind == "photo":
         spec.update(image=image, dur=round(dur, 3))
-        for key in ("focus", "glow"):
+        for key in ("focus", "glow", "chips"):
             if r.get(key):
                 spec[key] = timed(r[key])
         if r.get("move"):
@@ -458,6 +458,13 @@ def _photo_extras(r, idx, narr):
         _timed(g, idx, narr, "glow")
     if r.get("move") is not None:
         _need(r["move"] in CAMERAS, idx, "move must be one of " + ", ".join(CAMERAS))
+    chips = r.get("chips") or []
+    _need(len(chips) <= 3, idx, "photo takes 3 chips or fewer")
+    for c in chips:
+        _text(c.get("text"), idx, "chip text", 18)
+        _pt(c.get("point"), idx, "chip point", 0.08, 0.92)
+        _need(c.get("side") in (None, "left", "right"), idx, "chip side is left or right")
+        _timed(c, idx, narr, "chip")
 
 
 def look_block(s):
@@ -514,7 +521,7 @@ def pick_slot(item, index, block):
 
 def event_times(spec):
     out = []
-    for key in ("words", "moods", "say", "effects", "points", "zoom", "focus", "glow", "events"):
+    for key in ("words", "moods", "say", "effects", "points", "zoom", "focus", "glow", "events", "chips"):
         out += [e["t"] for e in spec.get(key) or [] if isinstance(e, dict) and "t" in e]
     for key in ("wrong", "right", "left"):
         if isinstance(spec.get(key), dict):

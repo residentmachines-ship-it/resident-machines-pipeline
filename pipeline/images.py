@@ -116,12 +116,14 @@ _TAIL = ("one object centered with clear empty space around it, plain deep navy 
          "with a faint grid, warm amber and mint accent glow, crisp simple shapes, unlabeled, "
          "no text, no letters, no numbers, no logos, no people, no hands, no faces")
 _PHOTO_TAIL = ("photorealistic, real materials and textures, natural colours, soft natural light, shallow depth of "
-               "field, sharp focus on the subject, one object centered with space around it, clean tidy home, "
+               "field, sharp focus on the subject, one object centered with space around it, "
                "no text, no letters, no numbers, no logos, no brand names, no people, no hands, no faces")
 STYLES = {
     # realistic look (Balu, Dec 31): real photos of outside views and real parts, never people
-    "photo": "realistic photo of {subject}, " + _PHOTO_TAIL,
+    "photo": "realistic photo of {subject}, clean tidy home, " + _PHOTO_TAIL,
     "macro": "realistic macro photo of {subject}, close-up filling the frame, " + _PHOTO_TAIL,
+    "studio": ("studio product photo of {subject}, standing alone on a seamless studio backdrop lit with {light} "
+               "light, soft reflections on metal and glass, realistic materials, " + _PHOTO_TAIL),
     "cutaway": ("technical cutaway illustration of {subject}, cross-section with the casing cut open to show "
                 "the parts inside, clean white line art with soft flat shading, three-quarter view, " + _TAIL),
     "isometric": ("isometric 3D illustration of {subject}, matte clay-like flat shading, simple geometric "
@@ -136,7 +138,7 @@ STYLES = {
 def flux_prompt(v):
     subject = re.sub(r"^\s*(a\s+)?(technical\s+)?cutaway( illustration)?\s+(of|showing)\s+", "",
                      v["prompt"].strip(), flags=re.I).rstrip(" .,")
-    return STYLES[v.get("style", "cutaway")].format(subject=subject)
+    return STYLES[v.get("style", "cutaway")].format(subject=subject, light=str(v.get("light") or "soft warm white"))
 PORT = 7861
 SD_BIN = Path(os.environ.get("SD_BIN_DIR", Path.home() / "sdcpp-bin"))
 
