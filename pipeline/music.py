@@ -92,7 +92,8 @@ def main():
     rows = [r for r in csv.DictReader(io.StringIO(csv_text)) if (r.get("file_name") or "").strip() in listing]
     cands = eligible(rows, s["format"], s.get("music_mood"))
     cfg = read_json(d / "config.json") if (d / "config.json").exists() else {}
-    rot = str(cfg.get("renderer", "")).lower() == "mixed" and cfg.get("cartoon_scenes") is True and s["format"] == "short"
+    rot = (str(cfg.get("renderer", "")).lower() == "mixed" and s["format"] == "short"
+           and (cfg.get("cartoon_scenes") is True or cfg.get("realistic_scenes") is True))
     if needs_meta:
         both = [r for r in cands if (r.get("off_youtube_use_allowed") or "").strip().lower() in YES]
         yt = pick(both, a.item, rot) or pick(cands, a.item, rot)

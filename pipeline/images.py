@@ -115,7 +115,13 @@ def time_for_another(last_secs, now=None):
 _TAIL = ("one object centered with clear empty space around it, plain deep navy blueprint background "
          "with a faint grid, warm amber and mint accent glow, crisp simple shapes, unlabeled, "
          "no text, no letters, no numbers, no logos, no people, no hands, no faces")
+_PHOTO_TAIL = ("photorealistic, real materials and textures, natural colours, soft natural light, shallow depth of "
+               "field, sharp focus on the subject, one object centered with space around it, clean tidy home, "
+               "no text, no letters, no numbers, no logos, no brand names, no people, no hands, no faces")
 STYLES = {
+    # realistic look (Balu, Dec 31): real photos of outside views and real parts, never people
+    "photo": "realistic photo of {subject}, " + _PHOTO_TAIL,
+    "macro": "realistic macro photo of {subject}, close-up filling the frame, " + _PHOTO_TAIL,
     "cutaway": ("technical cutaway illustration of {subject}, cross-section with the casing cut open to show "
                 "the parts inside, clean white line art with soft flat shading, three-quarter view, " + _TAIL),
     "isometric": ("isometric 3D illustration of {subject}, matte clay-like flat shading, simple geometric "

@@ -177,7 +177,7 @@ def main(item):
     tts = read_json(d / "tts.json")
     cfg = read_json(d / "config.json") if (d / "config.json").exists() else {}
     from pipeline import remotion_scenes
-    box = remotion_scenes.mode(cfg, item) == "mixed" and remotion_scenes.cartoon(cfg, item)
+    box = remotion_scenes.mode(cfg, item) == "mixed" and (remotion_scenes.cartoon(cfg, item) or remotion_scenes.realistic(cfg, item))
     ass, srt, n = build(script, tts, word_box=box)
     if n == 0:
         raise PipelineError("no captions were made")

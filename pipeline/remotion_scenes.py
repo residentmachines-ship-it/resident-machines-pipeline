@@ -31,7 +31,15 @@ from pipeline.common import (FONTS, FORMATS, ROOT, PipelineError, is_test, item_
 
 FPS = 30
 CARTOON = ("toon", "wrongright", "tally", "versus")   # cartoon mix: only with config.yaml cartoon_scenes: true
-KIT = ("number", "bars", "thermo", "cycle", "steps", "reveal") + CARTOON
+REAL = ("photo", "photovs", "inside")                  # realistic look: only with config.yaml realistic_scenes: true
+REAL_VARIANT = {"tally": "rtally", "wrongright": "rwrongright"}   # drawn realistic in a realistic video
+GRADES = ("daylight", "warm", "cool", "golden", "crisp")
+FOCUS = ("ring", "spotlight", "bracket")
+CAMERAS = ("push_in", "pan", "tilt", "pull_out")
+GLOWS = ("heat", "current", "water", "light")
+SUBJECTS = ("wire", "fuse", "pipe")
+INSIDE_EVENTS = ("flow", "heat", "melt", "cloudy", "sense")
+KIT = ("number", "bars", "thermo", "cycle", "steps", "reveal") + CARTOON + REAL
 # Must match remotion/src/kit/toon/parts.tsx (tests/test_cartoon.py checks both lists).
 MACHINES = ("dishwasher", "fridge", "washer", "water_heater", "ac_unit", "toilet", "bulb", "panel", "fuse_box", "box")
 MOODS = ("calm", "happy", "worried", "tired", "confused", "proud")   # mild only: no shocked or scared faces
@@ -45,6 +53,7 @@ POINTERS = ("arrow", "wand", "ring")
 FACES = ("round", "dots", "wide")
 TRANSITIONS = ("pop", "slide", "wipe")
 STYLE_KEYS = {"palette": PALETTES, "opening": OPENINGS, "pointer": POINTERS, "face": FACES, "transition": TRANSITIONS}
+REAL_KEYS = {"grade": GRADES, "opening": OPENINGS, "focus": FOCUS, "camera": CAMERAS, "transition": TRANSITIONS}
 PARTS = {                         # where a pointer can tap or the camera can zoom (parts.tsx PARTS)
     "dishwasher": ("buttons", "display", "handle", "door"),
     "fridge": ("freezer", "door", "handle"),
@@ -98,7 +107,7 @@ def validate_block(sc, idx, fmt):
         _text(r["title"], idx, "title", 48)
     if r.get("title_cue") is not None:
         _need(motion.cue_in_text(r["title_cue"], narr), idx, "title_cue is not spoken in this scene")
-    if kind in CARTOON:
+    if kind in CARTOON + REAL:
         if r.get("bg") is not None:
             _need(r["bg"] in (1, 2, 3), idx, "bg must be 1, 2 or 3 (a colour of the video's palette)")
         words = r.get("words") or []
@@ -180,7 +189,7 @@ def validate_block(sc, idx, fmt):
             _need(isinstance(e, dict) and e.get("kind") in EFFECTS, idx, "effect kind must be one of " + ", ".join(EFFECTS))
             _timed(e, idx, narr, "effect")
     elif kind == "wrongright":
-        _need(r.get("machine") in MACHINES, idx, "machine must be one of " + ", ".join(MACHINES))
+        _need(r.get("machine", "box") in MACHINES, idx, "machine must be one of " + ", ".join(MACHINES))
         for side in ("wrong", "right"):
             el = r.get(side)
             _need(isinstance(el, dict), idx, f"wrongright needs {side}: {{text, cue}}")
@@ -189,6 +198,31 @@ def validate_block(sc, idx, fmt):
         w, g = r["wrong"].get("cue"), r["right"].get("cue")
         if w is not None and g is not None:
             _need(motion_pos(g, narr) > motion_pos(w, narr), idx, "the right way must be spoken after the wrong way")
+    elif kind == "photo":
+        _need((sc.get("visual") or {}).get("type") == "flux", idx, "photo works on a flux scene (it moves its picture)")
+        _photo_extras(r, idx, narr)
+    elif kind == "photovs":
+        _need((sc.get("visual") or {}).get("type") == "flux", idx, "photovs works on a flux scene (its picture is the left side)")
+        _need(isinstance(r.get("right_scene"), int) and r["right_scene"] >= 1, idx, "photovs needs right_scene: the scene whose picture is the right side")
+        for side in ("left", "right"):
+            sd = r.get(side)
+            _need(isinstance(sd, dict), idx, f"photovs needs {side}: {{label}}")
+            _text(sd.get("label"), idx, f"{side} label", 14)
+            _timed(sd, idx, narr, side)
+            for ln in sd.get("lines") or []:
+                _text(ln.get("text"), idx, "photovs line", 24)
+                _timed(ln, idx, narr, "photovs line")
+        if r.get("vs_cue") is not None:
+            _need(motion.cue_in_text(r["vs_cue"], narr), idx, "vs_cue is not spoken in this scene")
+    elif kind == "inside":
+        _need(r.get("subject") in SUBJECTS, idx, "inside subject must be one of " + ", ".join(SUBJECTS))
+        evs = r.get("events") or []
+        _need(1 <= len(evs) <= 4, idx, "inside needs 1 to 4 events")
+        for e in evs:
+            _need(isinstance(e, dict) and e.get("kind") in INSIDE_EVENTS, idx, "event kind must be one of " + ", ".join(INSIDE_EVENTS))
+            _timed(e, idx, narr, "event")
+        if r.get("backdrop") is not None:
+            _need(isinstance(r["backdrop"], int) and r["backdrop"] >= 1, idx, "backdrop is the number of a flux scene")
     elif kind == "versus":
         for side in ("left", "right"):
             sd = r.get(side)
@@ -253,11 +287,24 @@ def cartoon(cfg, item):
     return (cfg or {}).get("cartoon_scenes") is True
 
 
-def usable(sc, cfg, item):
+def realistic(cfg, item):
+    """Realistic look scenes (photo, photovs, inside, and tally/wrongright drawn realistic): config.yaml
+    realistic_scenes: true, off by default. Test runs turn them on for TEST- items, as for the cartoon mix."""
+    if os.environ.get("REMOTION_TEST", "").lower() == "true" and is_test(item):
+        return True
+    return (cfg or {}).get("realistic_scenes") is True
+
+
+def usable(sc, cfg, item, s=None):
     r = sc.get("remotion")
     if not r:
         return False
-    return r.get("scene") not in CARTOON or cartoon(cfg, item)
+    kind = r.get("scene")
+    if kind in REAL:
+        return realistic(cfg, item)
+    if kind in REAL_VARIANT and s is not None and realistic_look(s):
+        return realistic(cfg, item)
+    return kind not in CARTOON or cartoon(cfg, item)
 
 
 def wanted(s, cfg, item):
@@ -265,7 +312,7 @@ def wanted(s, cfg, item):
         return False
     if s["format"] != "short":
         return False  # phase 1: Shorts only; long videos stay classic
-    return any(usable(sc, cfg, item) for sc in s["scenes"])
+    return any(usable(sc, cfg, item, s) for sc in s["scenes"])
 
 
 # ---------------------------------------------------------------- props
@@ -340,7 +387,7 @@ def scene_props(item, s, sc, index, words, dur, frames, image=None):
         w, g = timed([r["wrong"], r["right"]])
         if g["t"] < w["t"] + 0.8:
             g["t"] = round(min(dur - 0.5, w["t"] + 0.8), 3)  # the right way always comes after the wrong way
-        spec.update(machine=r["machine"], wrong=w, right=g)
+        spec.update(machine=r.get("machine", "box"), wrong=w, right=g)
     elif kind == "versus":
         sides = timed([r["left"], r["right"]])
         for sd, src in zip(sides, (r["left"], r["right"])):
@@ -359,33 +406,100 @@ def scene_props(item, s, sc, index, words, dur, frames, image=None):
             spec["each"] = r["each"]
     elif kind == "reveal":
         spec.update(image=image, highlights=timed(r["highlights"]))
-    if kind in CARTOON:
+    elif kind == "photo":
+        spec.update(image=image, dur=round(dur, 3))
+        for key in ("focus", "glow"):
+            if r.get(key):
+                spec[key] = timed(r[key])
+        if r.get("move"):
+            spec["move"] = r["move"]
+    elif kind == "photovs":
+        sides = timed([r["left"], r["right"]])
+        for sd, src in zip(sides, (r["left"], r["right"])):
+            if src.get("lines"):
+                sd["lines"] = timed(src["lines"])
+        sides[0]["image"], sides[1]["image"] = image, f"plate_{int(r['right_scene']):02d}.png"
+        t_vs = motion.cue_time(r["vs_cue"], words) if r.get("vs_cue") else None
+        spec.update(left=sides[0], right=sides[1], dur=round(dur, 3),
+                    vs_t=round(t_vs, 3) if t_vs is not None else round(min(sides[1]["t"], 0.6), 3))
+    elif kind == "inside":
+        spec.update(subject=r["subject"], events=timed(r["events"]), dur=round(dur, 3))
+    out_kind = kind
+    if kind in REAL_VARIANT and realistic_look(s):
+        out_kind = REAL_VARIANT[kind]
+        spec["dur"] = round(dur, 3)
+        if kind == "wrongright":
+            spec.pop("machine", None)
+            if image:
+                spec["image"] = image
+    if kind in ("inside", "tally") and r.get("backdrop"):
+        spec["backdrop"] = f"plate_{int(r['backdrop']):02d}.png"
+    if kind in CARTOON + REAL:
         cartoon_extras(item, s, r, index, spec, timed, dur)
-    return {"kind": kind, "layout": pick_layout(item, index, r), "width": W, "height": H, "frames": int(frames),
+    return {"kind": out_kind, "layout": pick_layout(item, index, r), "width": W, "height": H, "frames": int(frames),
             "seed": f"{item}:{index}", "pillar": s.get("pillar") or "", "spec": spec}
+
+
+def _photo_extras(r, idx, narr):
+    for f in r.get("focus") or []:
+        _pt(f.get("point"), idx, "focus point", 0.08, 0.92)
+        if f.get("size") is not None:
+            _need(isinstance(f["size"], (int, float)) and 0.05 <= f["size"] <= 0.3, idx, "focus size is 0.05 to 0.3 of the width")
+        _timed(f, idx, narr, "focus")
+    _need(len(r.get("focus") or []) <= 3, idx, "photo takes 3 focus marks or fewer")
+    glows = r.get("glow") or []
+    _need(len(glows) <= 2, idx, "photo takes 2 glows or fewer")
+    for g in glows:
+        _need(g.get("kind") in GLOWS, idx, "glow kind must be one of " + ", ".join(GLOWS))
+        path = g.get("path") or []
+        _need(1 <= len(path) <= 6, idx, "glow path is 1 to 6 points")
+        for pt in path:
+            _pt(pt, idx, "glow point", 0.05, 0.95)
+        _timed(g, idx, narr, "glow")
+    if r.get("move") is not None:
+        _need(r["move"] in CAMERAS, idx, "move must be one of " + ", ".join(CAMERAS))
+
+
+def look_block(s):
+    """The script's look block: `look:` (realistic or cartoon) or the older `cartoon:`."""
+    for key in ("look", "cartoon"):
+        if isinstance(s.get(key), dict):
+            return s[key]
+    return {}
+
+
+def realistic_look(s):
+    return look_block(s).get("mode") == "realistic"
 
 
 def validate_style(s):
     """The script-level `cartoon:` block. Bad values are dropped (never a reason to reject the script)."""
-    c = s.get("cartoon")
+    key = "look" if s.get("look") is not None else "cartoon"
+    c = s.get(key)
     if c is None:
         return []
     if not isinstance(c, dict):
-        s.pop("cartoon")
-        return ["cartoon: must be a mapping"]
+        s.pop(key)
+        return [f"{key}: must be a mapping"]
+    keys = REAL_KEYS if c.get("mode") == "realistic" else STYLE_KEYS
     bad = []
     for k in list(c):
-        if k not in STYLE_KEYS or c[k] not in STYLE_KEYS[k]:
-            bad.append(f"cartoon: {k} {c[k]!r} unknown")
+        if k == "mode":
+            if c[k] not in ("realistic", "cartoon"):
+                bad.append(f"{key}: mode {c[k]!r} unknown")
+                c.pop(k)
+            continue
+        if k not in keys or c[k] not in keys[k]:
+            bad.append(f"{key}: {k} {c[k]!r} unknown")
             c.pop(k)
     return bad
 
 
 def style_for(item, s):
     """The video's look: what the script says, else picked from the id (each choice from its own hash)."""
-    c = s.get("cartoon") if isinstance(s.get("cartoon"), dict) else {}
+    c = look_block(s)
     out = {}
-    for k, opts in STYLE_KEYS.items():
+    for k, opts in (REAL_KEYS if c.get("mode") == "realistic" else STYLE_KEYS).items():
         v = c.get(k)
         out[k] = v if v in opts else opts[zlib.crc32(f"{item}:{k}".encode()) % len(opts)]
     return out
@@ -400,7 +514,7 @@ def pick_slot(item, index, block):
 
 def event_times(spec):
     out = []
-    for key in ("words", "moods", "say", "effects", "points", "zoom"):
+    for key in ("words", "moods", "say", "effects", "points", "zoom", "focus", "glow", "events"):
         out += [e["t"] for e in spec.get(key) or [] if isinstance(e, dict) and "t" in e]
     for key in ("wrong", "right", "left"):
         if isinstance(spec.get(key), dict):
@@ -429,8 +543,12 @@ def beats(times, dur, gap=BEAT_GAP):
 
 def cartoon_extras(item, s, r, index, spec, timed, dur):
     st = style_for(item, s)
-    spec["style"] = {"palette": st["palette"], "slot": pick_slot(item, index, r), "transition": st["transition"],
-                     "pointer": st["pointer"], "face": st["face"]}
+    if realistic_look(s):
+        spec["style"] = {"mode": "real", "grade": st["grade"], "focus": st["focus"], "camera": st["camera"],
+                         "transition": st["transition"]}
+    else:
+        spec["style"] = {"palette": st["palette"], "slot": pick_slot(item, index, r), "transition": st["transition"],
+                         "pointer": st["pointer"], "face": st["face"]}
     if r.get("words"):
         words = timed(r["words"])
         if r["words"][0].get("cue") is None and r["words"][0].get("start") is None:
@@ -450,23 +568,41 @@ def plan(item, s, tts, d, cfg=None):
         sc = s["scenes"][g["index"] - 1]
         if not sc.get("remotion"):
             continue
-        if not usable(sc, cfg, item):
-            log(f"{item}: scene {g['index']}: cartoon scenes are off (cartoon_scenes), classic picture used")
+        if not usable(sc, cfg, item, s):
+            log(f"{item}: scene {g['index']}: cartoon or realistic scenes are off, classic picture used")
             continue
         f0, f1 = round(g["start"] * FPS), round((g["start"] + g["duration"]) * FPS)
         words = [dict(w, start=w["start"] - g["start"]) for w in g["words"]]
-        plate = None
-        if sc["remotion"]["scene"] == "reveal":
-            for name in (f"scene_{g['index']:02d}_plate.png", f"scene_{g['index']:02d}.png"):
-                if (d / "images" / name).exists():
-                    plate = d / "images" / name
-                    break
-            if plate is None:
-                log(f"{item}: scene {g['index']}: no picture for the reveal, classic picture used")
-                continue
-        image = f"plate_{g['index']:02d}.png" if plate else None
-        out.append((g["index"], f1 - f0, scene_props(item, s, sc, g["index"], words, g["duration"], f1 - f0, image), plate))
+        r = sc["remotion"]
+        kind = r["scene"]
+        need = []          # scene numbers whose picture this scene shows
+        if kind in ("reveal", "photo", "photovs") or (kind == "wrongright" and realistic_look(s)):
+            need.append(g["index"])
+        if kind == "photovs":
+            need.append(int(r["right_scene"]))
+        if kind in ("inside", "tally") and r.get("backdrop"):
+            need.append(int(r["backdrop"]))
+        plates, missing = [], False
+        for n in need:
+            src = picture_of(d, n)
+            if src is None:
+                missing = True
+                break
+            plates.append((src, f"plate_{n:02d}.png"))
+        if missing:
+            log(f"{item}: scene {g['index']}: a picture it needs is missing, classic picture used")
+            continue
+        image = f"plate_{g['index']:02d}.png" if g["index"] in need else None
+        props = scene_props(item, s, sc, g["index"], words, g["duration"], f1 - f0, image)
+        out.append((g["index"], f1 - f0, props, plates[0][0] if kind == "reveal" else (plates or None)))
     return out
+
+
+def picture_of(d, n):
+    for name in (f"scene_{n:02d}_plate.png", f"scene_{n:02d}.png"):
+        if (d / "images" / name).exists():
+            return d / "images" / name
+    return None
 
 
 # ---------------------------------------------------------------- render
@@ -520,7 +656,10 @@ def render(item):
     clips.mkdir()
     entries = []
     for index, frames, props, plate in jobs:
-        if plate is not None:
+        if isinstance(plate, list):
+            for src, name in plate:
+                shutil.copy(src, pub / name)
+        elif plate is not None:
             shutil.copy(plate, pub / props["spec"]["image"])
         entries.append({"out": str(raw / f"scene_{index:02d}.mp4"), "props": props})
     write_json(rd / "job.json", {"public_dir": str(pub), "scenes": entries})

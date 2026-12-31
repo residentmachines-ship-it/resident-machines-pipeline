@@ -180,7 +180,7 @@ def validate_script(s):
                 sc.pop("remotion", None)
                 s.setdefault("_remotion_dropped", []).append(str(e))
                 log(f"remotion block dropped, classic visual kept: {e}")
-    if s.get("cartoon") is not None:  # optional per-video cartoon look (cartoon_scenes)
+    if s.get("cartoon") is not None or s.get("look") is not None:  # optional per-video look (cartoon or realistic)
         from pipeline import remotion_scenes
         for e in remotion_scenes.validate_style(s):
             s.setdefault("_remotion_dropped", []).append(e)

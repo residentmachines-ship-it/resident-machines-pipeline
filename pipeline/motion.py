@@ -23,7 +23,7 @@ FPS = 30
 CAM_ZOOM = 0.04          # gentler than plain scenes so labels stay readable
 COLORS = {"amber": AMBER, "mint": MINT, "white": WHITE}
 PIPE = (58, 84, 120)
-STYLES = ("cutaway", "isometric", "exploded", "closeup")
+STYLES = ("cutaway", "isometric", "exploded", "closeup", "photo", "macro")
 LIMITS = {"short": dict(labels=4, arrows=3, flow=3), "long_video": dict(labels=6, arrows=4, flow=4)}
 MOTION_KEYS = ("labels", "arrows", "flow")
 
