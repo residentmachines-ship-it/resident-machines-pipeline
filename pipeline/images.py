@@ -450,7 +450,8 @@ def main():
     flux, made, t0 = None, 0, time.time()
     plates = []
     store = PictureStore(a.item, cfg) if a.engine == "flux" else None
-    flux_total = sum(1 for sc in s["scenes"] if sc["visual"]["type"] == "flux")
+    flux_total = len({flux_prompt(sc["visual"]) for sc in s["scenes"] if sc["visual"]["type"] == "flux"})
+    made_for = {}  # prompt -> picture: a prompt used by two scenes is drawn once (about 35 min saved)
     flux_ready, last_secs = 0, 0.0
     (d / ".partial").unlink(missing_ok=True)
     try:
@@ -460,6 +461,9 @@ def main():
                 prompt = flux_prompt(v)
                 key = hashlib.sha256(f"{a.engine}|{gw}x{gh}|{prompt}".encode()).hexdigest()[:16]
                 raw = gen / f"scene_{i:02d}_{key}.png"
+                if not raw.exists() and prompt in made_for:
+                    shutil.copy(made_for[prompt], raw)
+                    flux_ready -= 1  # counted once, with the scene that drew it
                 if not raw.exists() and store:  # made in an earlier run
                     store.fetch(raw)
                 if not raw.exists():  # reused across retries of this step
@@ -480,6 +484,7 @@ def main():
                             store.keep(raw)
                     made += 1
                 flux_ready += 1
+                made_for.setdefault(prompt, raw)
                 img = Image.open(raw).convert("RGB")
                 if img.size != (gw, gh):
                     raise PipelineError(f"scene {i}: image came back at the wrong size")

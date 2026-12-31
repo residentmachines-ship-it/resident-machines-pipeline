@@ -1,0 +1,111 @@
+"""Offline checks for the realistic look (photo, photovs kit scenes over FLUX photos): no node, no network."""
+import copy
+import tempfile
+import unittest
+from pathlib import Path
+
+from pipeline import images, originality, remotion_scenes as rs
+from pipeline.common import EXAMPLES, load_script, validate_script
+from tests.test_cartoon import fake_tts
+
+EX = EXAMPLES / "TEST-SHORT-007.md"
+ON = {"renderer": "mixed", "realistic_scenes": True}
+
+
+def preview():
+    return load_script(EX)
+
+
+def with_pictures(n):
+    """An item folder holding scene_01.png ... scene_NN.png, as images.py leaves it."""
+    d = Path(tempfile.mkdtemp())
+    (d / "images").mkdir()
+    for i in range(1, n + 1):
+        (d / "images" / f"scene_{i:02d}.png").write_bytes(b"png")
+    return d
+
+
+class PreviewTest(unittest.TestCase):
+    def test_preview_is_valid(self):
+        validate_script(preview())
+
+    def test_every_scene_is_a_photo(self):
+        for sc in preview()["scenes"]:
+            self.assertEqual(sc["visual"]["type"], "flux")
+            self.assertIn(sc["visual"]["style"], ("photo", "macro", "studio"))
+            self.assertEqual(sc["remotion"]["scene"], "photo")
+
+    def test_off_means_classic_pictures(self):
+        s = preview()
+        self.assertEqual(rs.plan("RM-S040", s, fake_tts(s), Path(tempfile.mkdtemp()), {"renderer": "mixed"}), [])
+
+    def test_on_plans_every_scene_with_its_own_plate(self):
+        s = preview()
+        jobs = rs.plan("RM-S040", s, fake_tts(s), with_pictures(3), ON)
+        self.assertEqual(len(jobs), 3)
+        for i, _, p, _ in jobs:
+            self.assertEqual(p["spec"]["image"], f"plate_{i:02d}.png")
+
+
+class FromSceneTest(unittest.TestCase):
+    def test_reuses_an_earlier_photo(self):
+        s = preview()
+        sc = copy.deepcopy(s["scenes"][1])
+        sc["narration"] = "The same spray arm spins again for the rinse."
+        sc["remotion"] = {"scene": "photo", "from_scene": 2, "move": "pull_out",
+                          "words": [{"text": "Rinse"}]}
+        s["scenes"].append(sc)
+        validate_script(s)
+        jobs = {i: p for i, _, p, _ in rs.plan("RM-S040", s, fake_tts(s), with_pictures(4), ON)}
+        self.assertEqual(jobs[4]["spec"]["image"], "plate_02.png")
+
+    def test_from_scene_must_be_a_number(self):
+        s = preview()
+        s["scenes"][2]["remotion"]["from_scene"] = "two"
+        validate_script(s)   # a bad block is dropped, the classic picture stays
+        self.assertNotIn("remotion", s["scenes"][2])
+        self.assertTrue(any("from_scene" in e for e in s["_remotion_dropped"]))
+
+
+class StudioLightTest(unittest.TestCase):
+    def test_backdrop_light_goes_into_the_prompt(self):
+        sc = preview()["scenes"][0]
+        self.assertIn("soft warm amber", images.flux_prompt(sc["visual"]))
+
+    def test_photo_styles_ask_for_a_photo(self):
+        for st in ("photo", "macro", "studio"):
+            self.assertIn("photo", images.STYLES[st].lower())
+            self.assertNotIn("cartoon", images.STYLES[st].lower().split("no ")[0])
+
+
+def short(n, **look):
+    s = preview()
+    s["id"] = f"RM-S{n:03d}"
+    s["look"] = {"mode": "realistic", **look}
+    return s
+
+
+class RealLookGateTest(unittest.TestCase):
+    def test_realistic_counts_as_styled(self):
+        self.assertTrue(originality.is_cartoon(short(40)))
+        self.assertEqual(originality._keys(short(40))[0], "grade")
+
+    def test_same_grade_as_the_short_before_fails(self):
+        a = short(40, grade="warm", opening="close_up", focus="ring", camera="push_in", transition="pop")
+        b = short(41, grade="warm", opening="question", focus="bracket", camera="pan", transition="wipe")
+        why = originality.look_reasons([b], [a])["RM-S041"]
+        self.assertTrue(any("grade" in w for w in why), why)
+
+    def test_different_grade_and_opening_passes(self):
+        a = short(40, grade="warm", opening="close_up", focus="ring", camera="push_in", transition="pop")
+        b = short(41, grade="cool", opening="question", focus="ring", camera="push_in", transition="pop")
+        self.assertEqual(originality.look_reasons([b], [a])["RM-S041"], [])
+
+    def test_batch_needs_varied_camera(self):
+        grades = rs.GRADES
+        batch = [short(40 + i, grade=grades[i % len(grades)], opening=rs.OPENINGS[i % len(rs.OPENINGS)],
+                       focus="ring", camera="push_in", transition=rs.TRANSITIONS[i % len(rs.TRANSITIONS)])
+                 for i in range(4)]
+        why = originality.look_variety(batch)
+        self.assertTrue(any("camera" in w for w in why), why)
+        self.assertTrue(any("focus" in w for w in why), why)

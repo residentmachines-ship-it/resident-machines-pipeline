@@ -59,6 +59,7 @@ RECENT_LOOKS = 6
 MAX_SAME_PALETTE = 2
 MAX_SAME_OPENING = 3
 CARTOON_KINDS = ("toon", "wrongright", "tally", "versus")
+REAL_KINDS = ("photo", "photovs")   # realistic look (script look: {mode: realistic})
 HOOK_TYPES = ("question", "surprise", "scenario", "myth", "number", "comparison", "story")
 PRIMARY_SUFFIXES = (".gov", ".gov.uk", ".gc.ca", ".gov.au", ".edu", ".ac.uk", ".edu.au", ".mil")
 PRIMARY_HOSTS = (
@@ -231,9 +232,22 @@ def batch_variety(scripts):
 
 
 def is_cartoon(script):
+    """A Short with a styled look (cartoon or realistic); both go through the no-template rule."""
     return script.get("format") == "short" and any(
-        isinstance(sc.get("remotion"), dict) and sc["remotion"].get("scene") in CARTOON_KINDS
+        isinstance(sc.get("remotion"), dict) and sc["remotion"].get("scene") in CARTOON_KINDS + REAL_KINDS
         for sc in script.get("scenes") or [])
+
+
+def mode(script):
+    lk = script.get("look")
+    return "realistic" if isinstance(lk, dict) and lk.get("mode") == "realistic" else "cartoon"
+
+
+def _keys(script):
+    """The five look keys: colour (palette or grade), opening, two motion keys, transition."""
+    if mode(script) == "realistic":
+        return ("grade", "opening", "focus", "camera", "transition")
+    return ("palette", "opening", "pointer", "face", "transition")
 
 
 def look(script):
@@ -241,7 +255,8 @@ def look(script):
     from pipeline.remotion_scenes import style_for
     from pipeline.short_openings import opening_of
     st = style_for(str(script.get("id")), script)
-    declared = (script.get("cartoon") or {}).get("opening") if isinstance(script.get("cartoon"), dict) else None
+    block = script.get("look") if mode(script) == "realistic" else script.get("cartoon")
+    declared = block.get("opening") if isinstance(block, dict) else None
     found = opening_of(script) or ["?"]
     st["opening"] = declared or found[0]
     return st
@@ -264,21 +279,23 @@ def look_reasons(scripts, history):
         ordered.append(s)
     ordered.sort(key=lambda s: _short_no(s.get("id")))
     per = {}
-    keys = ("palette", "opening", "pointer", "face", "transition")
     for i, s in enumerate(ordered):
         sid = str(s.get("id"))
         if sid not in new_ids:
             continue
-        why, me = [], look(s)
+        why, me, keys = [], look(s), _keys(s)
         if i > 0:
             prev = ordered[i - 1]
             pl = look(prev)
-            for k in ("palette", "opening"):
-                if me[k] == pl[k]:
-                    why.append(f"same cartoon {k} ({me[k]}) as {prev.get('id')}, the Short before it")
+            if mode(prev) == mode(s):
+                for k in keys[:2]:
+                    if me[k] == pl[k]:
+                        why.append(f"same {mode(s)} {k} ({me[k]}) as {prev.get('id')}, the Short before it")
+            elif me["opening"] == pl["opening"]:
+                why.append(f"same opening ({me['opening']}) as {prev.get('id')}, the Short before it")
         for old in ordered[max(0, i - RECENT_LOOKS):i]:
-            if all(me[k] == look(old)[k] for k in keys):
-                why.append(f"same cartoon look as {old.get('id')} (palette, opening, pointer, face, transition)")
+            if mode(old) == mode(s) and all(me[k] == look(old)[k] for k in keys):
+                why.append(f"same {mode(s)} look as {old.get('id')} ({', '.join(keys)})")
                 break
         per[sid] = why
     return per
@@ -286,19 +303,31 @@ def look_reasons(scripts, history):
 
 def look_variety(scripts):
     """Batch reasons for the cartoon looks (group 4)."""
-    cs = [look(s) for s in scripts if is_cartoon(s)]
     why = []
-    for k, most in (("palette", MAX_SAME_PALETTE), ("opening", MAX_SAME_OPENING)):
+    styled = [s for s in scripts if is_cartoon(s)]
+    counts = {}
+    for s in styled:
+        o = look(s)["opening"]
+        counts[o] = counts.get(o, 0) + 1
+    for v, n in counts.items():
+        if n > MAX_SAME_OPENING:
+            why.append(f"{n} Shorts use opening {v} (max {MAX_SAME_OPENING})")
+    for m in ("cartoon", "realistic"):
+        cs = [s for s in styled if mode(s) == m]
+        if not cs:
+            continue
+        keys = _keys(cs[0])
         counts = {}
-        for st in cs:
-            counts[st[k]] = counts.get(st[k], 0) + 1
+        for s in cs:
+            v = look(s)[keys[0]]
+            counts[v] = counts.get(v, 0) + 1
         for v, n in counts.items():
-            if n > most:
-                why.append(f"{n} cartoon Shorts use {k} {v} (max {most})")
-    if len(cs) >= 4:
-        for k in ("pointer", "face", "transition"):
-            if len({st[k] for st in cs}) < 2:
-                why.append(f"every cartoon Short uses the same {k}; vary it")
+            if n > MAX_SAME_PALETTE:
+                why.append(f"{n} {m} Shorts use {keys[0]} {v} (max {MAX_SAME_PALETTE})")
+        if len(cs) >= 4:
+            for k in keys[2:]:
+                if len({look(s)[k] for s in cs}) < 2:
+                    why.append(f"every {m} Short uses the same {k}; vary it")
     return why
 
 

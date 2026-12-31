@@ -199,10 +199,10 @@ def validate_block(sc, idx, fmt):
         if w is not None and g is not None:
             _need(motion_pos(g, narr) > motion_pos(w, narr), idx, "the right way must be spoken after the wrong way")
     elif kind == "photo":
-        _need((sc.get("visual") or {}).get("type") == "flux", idx, "photo works on a flux scene (it moves its picture)")
+        _from_or_flux(sc, r, idx)
         _photo_extras(r, idx, narr)
     elif kind == "photovs":
-        _need((sc.get("visual") or {}).get("type") == "flux", idx, "photovs works on a flux scene (its picture is the left side)")
+        _from_or_flux(sc, r, idx)
         _need(isinstance(r.get("right_scene"), int) and r["right_scene"] >= 1, idx, "photovs needs right_scene: the scene whose picture is the right side")
         for side in ("left", "right"):
             sd = r.get(side)
@@ -440,6 +440,15 @@ def scene_props(item, s, sc, index, words, dur, frames, image=None):
             "seed": f"{item}:{index}", "pillar": s.get("pillar") or "", "spec": spec}
 
 
+def _from_or_flux(sc, r, idx):
+    """A photo scene shows its own FLUX picture, or (from_scene: N) the picture of an earlier flux scene, so
+    one picture (about 35 minutes on the free runner) can serve several scenes."""
+    if r.get("from_scene") is not None:
+        _need(isinstance(r["from_scene"], int) and r["from_scene"] >= 1, idx, "from_scene is the number of a flux scene")
+    else:
+        _need((sc.get("visual") or {}).get("type") == "flux", idx, "a photo scene needs a flux picture or from_scene")
+
+
 def _photo_extras(r, idx, narr):
     for f in r.get("focus") or []:
         _pt(f.get("point"), idx, "focus point", 0.08, 0.92)
@@ -583,8 +592,11 @@ def plan(item, s, tts, d, cfg=None):
         r = sc["remotion"]
         kind = r["scene"]
         need = []          # scene numbers whose picture this scene shows
-        if kind in ("reveal", "photo", "photovs") or (kind == "wrongright" and realistic_look(s)):
+        own = int(r.get("from_scene") or g["index"])
+        if kind == "reveal":
             need.append(g["index"])
+        if kind in ("photo", "photovs") or (kind == "wrongright" and realistic_look(s)):
+            need.append(own)
         if kind == "photovs":
             need.append(int(r["right_scene"]))
         if kind in ("inside", "tally") and r.get("backdrop"):
@@ -599,7 +611,8 @@ def plan(item, s, tts, d, cfg=None):
         if missing:
             log(f"{item}: scene {g['index']}: a picture it needs is missing, classic picture used")
             continue
-        image = f"plate_{g['index']:02d}.png" if g["index"] in need else None
+        image = f"plate_{own:02d}.png" if own in need and kind != "reveal" else (
+            f"plate_{g['index']:02d}.png" if kind == "reveal" else None)
         props = scene_props(item, s, sc, g["index"], words, g["duration"], f1 - f0, image)
         out.append((g["index"], f1 - f0, props, plates[0][0] if kind == "reveal" else (plates or None)))
     return out
