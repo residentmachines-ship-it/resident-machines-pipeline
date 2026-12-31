@@ -634,9 +634,9 @@ export const BigWords: React.FC<{ words: { text: string; t: number }[]; s: numbe
 
 /** Where a pointer can tap or the camera can zoom, per machine (machine units). Python checks the names. */
 export const PARTS: Record<Machine, Record<string, [number, number]>> = {
-  dishwasher: { buttons: [98, -170], display: [-78, -170], handle: [0, -92], door: [0, 80] },
-  fridge: { freezer: [0, -165], door: [0, 100], handle: [103, -10] },
-  washer: { door: [0, 36], knob: [122, -168], panel: [-90, -168] },
+  dishwasher: { buttons: [98, -170], display: [-78, -170], handle: [0, -92], door: [120, 160] },  // off the face
+  fridge: { freezer: [0, -165], door: [60, 190], handle: [103, -10] },
+  washer: { door: [100, 120], knob: [122, -168], panel: [-90, -168] },
   water_heater: { hot_pipe: [45, -290], cold_pipe: [-45, -290], tank: [0, 40], burner: [0, 172] },
   ac_unit: { fan: [0, 78], grille: [-148, 0], top: [0, -200] },
   toilet: { tank: [0, -165], lever: [-81, -215], bowl: [0, -60], base: [0, 190] },
