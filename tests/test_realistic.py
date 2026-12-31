@@ -146,3 +146,27 @@ class CaptionBandTest(unittest.TestCase):
     def test_chip_on_the_subtitle_line_is_lifted(self):
         self.assertEqual(rs.clear_of_captions([0.5, 0.66]), [0.5, 0.55])
         self.assertEqual(rs.clear_of_captions([0.5, 0.8]), [0.5, 0.8])
+
+
+class MixTest(unittest.TestCase):
+    def test_pull_apart_shows_the_outside_photo_then_the_inside(self):
+        s = load_script(EXAMPLES / "TEST-SHORT-009.md")
+        self.assertIsNone(s.get("_remotion_dropped"))
+        jobs = {i: (p, pl) for i, _, p, pl in rs.plan("TEST-SHORT-009", s, fake_tts(s), with_pictures(5), ON)}
+        spec, plates = jobs[3][0]["spec"], jobs[3][1]
+        self.assertEqual(spec["image"], "plate_03.png")
+        self.assertEqual(spec["apart"]["image"], "plate_01.png")
+        self.assertIn("plate_01.png", [n for _, n in plates])
+
+    def test_wrong_right_over_a_real_photo(self):
+        s = load_script(EXAMPLES / "TEST-SHORT-008.md")
+        self.assertIsNone(s.get("_remotion_dropped"))
+        jobs = {i: p for i, _, p, _ in rs.plan("TEST-SHORT-008", s, fake_tts(s), with_pictures(6), ON)}
+        self.assertEqual(jobs[3]["kind"], "rwrongright")
+        self.assertEqual(jobs[3]["spec"]["image"], "plate_03.png")
+        self.assertLess(jobs[3]["spec"]["wrong"]["t"], jobs[3]["spec"]["right"]["t"])
+
+    def test_pinned_chip_keeps_its_dot_on_the_part(self):
+        s = load_script(EXAMPLES / "TEST-SHORT-008.md")
+        jobs = {i: p for i, _, p, _ in rs.plan("TEST-SHORT-008", s, fake_tts(s), with_pictures(6), ON)}
+        self.assertEqual(jobs[4]["spec"]["chips"][0]["point"], [0.5, 0.7])

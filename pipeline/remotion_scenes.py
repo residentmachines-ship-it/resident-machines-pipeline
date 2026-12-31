@@ -420,6 +420,9 @@ def scene_props(item, s, sc, index, words, dur, frames, image=None):
         for key in ("focus", "glow", "chips"):
             if r.get(key):
                 spec[key] = timed(r[key])
+        if r.get("apart"):
+            ap = timed([r["apart"]])[0]
+            spec["apart"] = {"image": f"plate_{int(r['apart']['from_scene']):02d}.png", "t": ap["t"]}
         for c in spec.get("chips") or []:
             if not c.get("pin"):   # a pinned chip keeps its dot on the part; the label is lifted in Chip
                 c["point"] = clear_of_captions(c["point"])
@@ -479,6 +482,11 @@ def _photo_extras(r, idx, narr):
         _timed(g, idx, narr, "glow")
     if r.get("move") is not None:
         _need(r["move"] in CAMERAS, idx, "move must be one of " + ", ".join(CAMERAS))
+    if r.get("apart") is not None:   # pull-apart depth view: scene N's outside photo opens onto this photo
+        ap = r["apart"]
+        _need(isinstance(ap, dict) and isinstance(ap.get("from_scene"), int) and ap["from_scene"] >= 1, idx,
+              "apart needs from_scene: the scene whose outside photo opens")
+        _timed(ap, idx, narr, "apart")
     chips = r.get("chips") or []
     _need(len(chips) <= 3, idx, "photo takes 3 chips or fewer")
     for c in chips:
@@ -612,6 +620,8 @@ def plan(item, s, tts, d, cfg=None):
             need.append(own)
         if kind == "photovs":
             need.append(int(r["right_scene"]))
+        if kind == "photo" and isinstance(r.get("apart"), dict):
+            need.append(int(r["apart"]["from_scene"]))
         if kind in ("inside", "tally") and r.get("backdrop"):
             need.append(int(r["backdrop"]))
         plates, missing = [], False

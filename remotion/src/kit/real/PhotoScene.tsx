@@ -1,8 +1,8 @@
 import React from "react";
-import { useCurrentFrame, useVideoConfig } from "remotion";
+import { interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { useZone } from "../../lib";
 import type { KitProps } from "../../SceneRouter";
-import { Camera, Chip, FocusMark, Glow, GlowKind, Photo, RealPill, RealStage, RealStyle, RealWords } from "./lib";
+import { Camera, Chip, FocusMark, Glow, GlowKind, Photo, RealPill, RealStage, RealStyle, RealWords, clamp, easeOut } from "./lib";
 
 // Realistic: the scene's own photo-real picture with a real camera move, a focus mark on the part as
 // it is named, invisible things glowing on top, and big spoken words.
@@ -16,6 +16,31 @@ export type PhotoSpec = {
   chips?: { text: string; point: [number, number]; pin?: boolean; side?: "left" | "right"; t: number }[];
   beats?: number[];
   style?: RealStyle;
+  // pull-apart depth view: the outside photo opens in two halves at t and shows this scene's inside photo
+  apart?: { image: string; t: number };
+};
+
+/** The outside photo split down the middle; its halves slide apart and back into depth. */
+const Apart: React.FC<{ src: string; t: number; s: number; dur: number; seed: string; style?: RealStyle; w: number; h: number }> = ({ src, t, s, dur, seed, style, w, h }) => {
+  const p = interpolate(s, [t, t + 1.1], [0, 1], { ...clamp, easing: easeOut });
+  if (p >= 1) return null;
+  const half = (left: boolean) => (
+    <div style={{ position: "absolute", top: 0, left: left ? 0 : w / 2, width: w / 2, height: h, overflow: "hidden",
+      translate: `${(left ? -1 : 1) * p * w * 0.62}px 0px`, scale: 1 - 0.12 * p, opacity: 1 - 0.6 * p,
+      boxShadow: p > 0 ? "0 0 60px rgba(0,0,0,0.65)" : undefined }}>
+      <div style={{ position: "absolute", top: 0, left: left ? 0 : -w / 2, width: w, height: h }}>
+        <Photo src={src} s={Math.min(s, t)} dur={dur} move="push_in" grade={style?.grade} seed={seed} />
+      </div>
+    </div>
+  );
+  return (
+    <>
+      {half(true)}
+      {half(false)}
+      {p > 0 ? <div style={{ position: "absolute", top: 0, bottom: 0, left: w / 2 - 3 + 0 * p, width: 6, opacity: 1 - p,
+        background: "linear-gradient(180deg, transparent, rgba(127,211,255,0.9), transparent)", filter: "blur(2px)" }} /> : null}
+    </>
+  );
 };
 
 export const PhotoScene: React.FC<KitProps<PhotoSpec>> = ({ pillar, seed, spec }) => {
@@ -29,7 +54,10 @@ export const PhotoScene: React.FC<KitProps<PhotoSpec>> = ({ pillar, seed, spec }
   return (
     <RealStage transition={st?.transition} s={s}>
       <Photo src={spec.image} s={s} dur={spec.dur} move={spec.move ?? st?.camera ?? "push_in"} grade={st?.grade} seed={seed} beats={spec.beats}
-        focus={lit ? { x: lit.point[0], y: lit.point[1], t: lit.t } : undefined} />
+        focus={lit ? { x: lit.point[0], y: lit.point[1], t: lit.t } : undefined}
+        blur={spec.apart ? interpolate(s, [spec.apart.t, spec.apart.t + 1.1], [10, 0], clamp) : 0}
+        dim={spec.apart ? interpolate(s, [spec.apart.t, spec.apart.t + 1.1], [0.45, 0], clamp) : 0} />
+      {spec.apart ? <Apart src={spec.apart.image} t={spec.apart.t} s={s} dur={spec.dur} seed={seed} style={st} w={w} h={h} /> : null}
       {(spec.glow ?? []).map((g, i) => (
         <Glow key={i} kind={g.kind} path={g.path} t={g.t} s={s} w={w} h={h} />
       ))}

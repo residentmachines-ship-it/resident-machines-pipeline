@@ -45,6 +45,16 @@ export const RealWrongRightScene: React.FC<KitProps<RealWrongRightSpec>> = ({ la
     <RealStage transition={st?.transition} s={s}>
       {spec.image ? <Photo src={spec.image} s={s} dur={spec.dur} move={st?.camera ?? "push_in"} grade={st?.grade} seed={seed} beats={spec.beats} dim={0.12} />
         : <div style={{ position: "absolute", inset: 0, background: "#1a2233" }} />}
+      {/* coral cross over the photo on the wrong way, gone when the right way arrives */}
+      <svg width={z.w} height={z.h} style={{ position: "absolute", inset: 0, opacity: pw * (1 - cross) }}>
+        {[[-1, 1], [1, 1]].map(([a], i) => {
+          const L = z.w * 0.34;
+          const cx = z.w * 0.5, cy = z.h * 0.27;
+          const k = prog(frame, fps, spec.wrong.t + 0.15 + i * 0.18, spec.wrong.t + 0.4 + i * 0.18);
+          return <line key={i} x1={cx - a * L / 2} y1={cy - L / 2} x2={cx - a * L / 2 + a * L * k} y2={cy - L / 2 + L * k}
+            stroke={CORAL} strokeWidth={34} strokeLinecap="round" style={{ filter: "drop-shadow(0 8px 16px rgba(0,0,0,0.45))" }} />;
+        })}
+      </svg>
       {card(spec.wrong.text, false, pw, y1, cross)}
       {card(spec.right.text, true, pr, y1 + 220, 0)}
       <RealPill pillar={pillar} x={z.x0} y={z.y0 - 60} w={z.w} />

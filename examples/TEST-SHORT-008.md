@@ -1,6 +1,8 @@
 ---
-# TEST ITEM: full realistic sample, dishwasher (Balu, Dec 31). Realism check: every scene is a photo-real
-# picture; only chips, glow, big words and subtitles are drawn on top. No drawn tally or wrong/right cards.
+# TEST ITEM: full realistic sample, dishwasher (Balu, Jan 1: realistic base mixed with the reference videos and
+# the cartoon samples). Every scene is a photo-real picture; only chips, glow, glass cards, the coral cross, big
+# words and subtitles are drawn on top. Studio turn + question opening, wrong way then right way, pinned label,
+# pull-apart into the inside with glowing water.
 # 5 FLUX photos for 6 scenes: the last scene shows the studio hero again. TEST- ids never reach a platform.
 id: TEST-SHORT-008
 format: short
@@ -37,13 +39,9 @@ scenes:
   - narration: "The wrong way: rinsing every plate under running water. The right way: scrape the food into the trash, then load the plates."
     visual: {type: flux, style: photo, prompt: "a white dinner plate with a little leftover food on a kitchen counter next to an open kitchen trash bin"}
     remotion:
-      scene: photo
-      move: pan
-      words:
-        - {text: "Don't rinse", cue: "rinsing every plate"}
-        - {text: "Scrape, then load", cue: "scrape the food"}
-      focus:
-        - {point: [0.5, 0.55], cue: "scrape the food"}
+      scene: wrongright
+      wrong: {text: "Rinse every plate", cue: "rinsing every plate"}
+      right: {text: "Scrape, then load", cue: "scrape the food"}
   - narration: "Inside, a spray arm under the rack spins and shoots hot water up at the plates."
     visual: {type: flux, style: photo, prompt: "looking down into an open dishwasher with the lower rack pulled out and no dishes, the long plastic spray arm on the bottom of the tub clearly visible, jets of water spraying upward from the spray arm"}
     remotion:
@@ -61,6 +59,7 @@ scenes:
     remotion:
       scene: photo
       move: push_in
+      apart: {from_scene: 1, cue: "many newer dishwashers"}
       words:
         - {text: "Checks the water", cue: "how dirty the water"}
         - {text: "Longer or shorter", cue: "longer or shorter"}

@@ -1,6 +1,7 @@
 ---
-# TEST ITEM: full realistic comparison sample, fuse vs breaker (Balu, Dec 31). Every scene is a photo-real
-# picture; VS only because this is a comparison topic. 3 FLUX photos for 5 scenes (from_scene reuses them).
+# TEST ITEM: full realistic comparison sample, fuse vs breaker (Balu, Jan 1: realistic base mixed with the
+# reference videos and the cartoon samples). Every scene is a photo-real picture; VS opening only because this is a
+# comparison topic. Glowing dots for electricity, pinned labels, a pull-apart into the fuse. 4 FLUX photos.
 # TEST- ids never reach the calendar or a platform.
 id: TEST-SHORT-009
 format: short
@@ -35,18 +36,21 @@ scenes:
         - {text: "Too much", cue: "too much electricity"}
         - {text: "Wire gets hot", cue: "gets hot"}
       glow:
-        - {kind: heat, path: [[0.15, 0.55], [0.4, 0.52], [0.65, 0.5], [0.88, 0.48]], cue: "gets hot"}
+        - {kind: current, path: [[0.15, 0.52], [0.4, 0.5], [0.65, 0.48], [0.88, 0.46]], cue: "too much electricity"}
+        - {kind: heat, path: [[0.6, 0.48]], cue: "gets hot"}
   - narration: "Inside a fuse, a thin strip of metal melts and breaks the path. Then the fuse has to be replaced."
-    visual: {type: flux, style: macro, prompt: "a single old screw-in glass household plug fuse with a metal base and a thin metal strip visible through its glass window, on a plain dark grey surface"}
+    visual: {type: flux, style: macro, prompt: "extreme close-up of the thin flat metal strip inside a household fuse, the strip melted and broken in the middle with a small dark burn mark, glass and metal around it"}
     remotion:
       scene: photo
-      from_scene: 1
       move: push_in
+      apart: {from_scene: 1, cue: "inside a fuse"}
       words:
         - {text: "Strip melts", cue: "melts"}
         - {text: "Replace it", cue: "replaced"}
+      chips:
+        - {text: "Metal strip", point: [0.5, 0.45], pin: true, cue: "thin strip"}
       glow:
-        - {kind: heat, path: [[0.42, 0.48], [0.5, 0.48], [0.58, 0.48]], cue: "thin strip"}
+        - {kind: heat, path: [[0.5, 0.45]], cue: "melts"}
   - narration: "A breaker has a switch that flips off instead. Once the problem is fixed, it can be switched back on."
     visual: {type: flux, style: macro, prompt: "a row of black home circuit breakers in an open electrical panel, one breaker switch flipped to the off position"}
     remotion:
@@ -56,7 +60,7 @@ scenes:
         - {text: "Flips off", cue: "flips off"}
         - {text: "Back on", cue: "switched back on"}
       chips:
-        - {text: "Switch", point: [0.5, 0.5], cue: "a switch"}
+        - {text: "Switch", point: [0.5, 0.48], pin: true, cue: "a switch"}
   - narration: "So a fuse works once. A breaker works again and again."
     visual: {type: flux, style: macro, prompt: "a single old screw-in glass household plug fuse with a metal base and a thin metal strip visible through its glass window, on a plain dark grey surface"}
     remotion:
