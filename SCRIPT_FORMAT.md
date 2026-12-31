@@ -92,6 +92,41 @@ that video covers, for example "Why do breakers trip? Our eight-minute video on 
 through all four causes." Say only what that video really shows in its first minute. Intake checks that
 the id is a long video that is PUBLISHED; anything else sends the Short back.
 
+## Plain words for every viewer (writer rule, auditor check 9)
+
+The owner's goal: someone with no technical knowledge understands the whole video, with nothing confusing
+or open to two readings. The auditor fails a script that breaks the first four rules below; the rest are
+notes. There is no code check: whether a word is clear needs a reader, so the auditor is that reader.
+
+1. Everyday words. A technical word (refrigerant, compressor, thermostat, anode, sediment, voltage,
+   circuit, GFCI, BTU, efficiency rating, "less noble metal") is explained in plain words in the same
+   sentence the first time it is said, or left out. After that it can be used on its own.
+   Good: "a long pipe inside the tank, called the dip tube, carries the cold water down to the bottom".
+   Fails: "it's made of a less noble metal than the steel of the tank" (never says what that means).
+   Abbreviations are said in full first: "a GFCI, a ground fault outlet that cuts power in a split second".
+2. One name per part. Once a part has a name, narration, labels and cards use that same name every time
+   (not "vent pipe", then "flue", then "exhaust pipe").
+3. Numbers are shown. Every number said in a scene also appears on screen in that scene, on a card,
+   a label, `on_screen` text or a Remotion block. A number not worth showing is left out.
+4. The picture matches the words. Each scene's picture shows the machine and the part its narration
+   talks about:
+   - a `flux` prompt names the same kind of machine the narration names, in full ("a tall round tank
+     water heater", not "a water heater"), and the part the scene is about;
+   - when the point of a scene is where a part sits or which way something moves (top or bottom, up or
+     down, in or out, the path of water, air or heat), use a `diagram` scene, or a `card`. AI pictures
+     often ignore position words ("hanging down from the top" came out as a pipe running sideways), so a
+     flux picture alone never carries a position or a direction;
+   - labels, cards and `on_screen` text say the same thing as the narration, in the same words.
+5. One idea per scene (a FAIL only when one scene makes two points that would need two different
+   pictures, such as how the elements heat the water and what an electric heater costs to install).
+   A long-video scene may still run 40 to 90 words of one idea; use more scenes, not fewer words.
+6. Short sentences, about 20 words or fewer, and "it" or "this" only when just one thing can be meant.
+   (Note, not a FAIL.)
+
+These sit beside every other rule: the 8-minute long video, the safety line, the look-alike gate and the
+opening checks are unchanged. A Short's first line can still be 20 words when it explains a term, for
+example "Your fridge doesn't make cold; a gas called refrigerant carries heat out of the box."
+
 ## Remotion kit scenes (optional, `renderer: mixed`)
 
 A scene can carry a `remotion:` block beside its `visual:`. With `renderer: mixed` in config.yaml (default

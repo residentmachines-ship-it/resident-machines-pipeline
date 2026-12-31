@@ -22,6 +22,12 @@ so it isn't said twice.
 
 - Name the machine, the view and the part to show: "a tall two-door refrigerator with the back wall of
   the food compartment cut away to show thin evaporator coils".
+- Name the same kind of machine the narration names, in full, in every prompt of the video: "a tall round
+  tank water heater", not "a water heater" (that can come out as a tankless box or a boiler). A scene on
+  one part still names the machine it sits in.
+- Don't count on position or direction words. FLUX often ignores "hanging from the top", "at the bottom"
+  or "running down", so when the scene's point is where a part is or which way something moves, use a
+  diagram (or a card) and keep the flux picture for what the part looks like.
 - One machine per picture. Two machines or a whole room make labels hard to place.
 - Plain physical words: copper pipes, fan blades, coiled wire, metal fins. No brand names, no model numbers.
 - No people, hands or faces (brand rule), no text, no warning signs (FLUX writes gibberish letters).
@@ -35,6 +41,7 @@ so it isn't said twice.
 | Show what the machine looks like inside | `flux` + `style: cutaway`, 1 to 3 labels |
 | Show one part and what it does | `flux` + `style: closeup`, 1 label + 1 arrow |
 | Show a cycle or a path (refrigerant loop, airflow, circuit) | `diagram` with links: exact, no AI |
+| Show where a part sits or which way something moves (top or bottom, in or out) | `diagram`: AI pictures get positions wrong |
 | A number or a myth | `card` |
 
 Diagrams are the safe choice for anything where a wrong arrow would teach the wrong thing.
