@@ -37,6 +37,26 @@ MACHINES = ("dishwasher", "fridge", "washer", "water_heater", "ac_unit", "toilet
 MOODS = ("calm", "happy", "worried", "tired", "confused", "proud")   # mild only: no shocked or scared faces
 EFFECTS = ("heat", "cold", "water", "bubbles", "air", "steam", "glow", "sparkle")
 ICONS = ("drop", "jug", "bolt", "flame", "snow", "clock", "plate", "shirt", "bulb", "leaf", "house")
+# The per-video look (no-template rule): a script-level `cartoon:` block picks these; anything left out is
+# picked from the id. Names must match remotion/src/kit/toon/parts.tsx (tests/test_cartoon.py checks).
+PALETTES = ("sunny", "citrus", "ocean", "sorbet", "meadow")   # 3 bright colours each; navy stays for the end card
+OPENINGS = ("question", "wrong_way_first", "surprising_number", "close_up")
+POINTERS = ("arrow", "wand", "ring")
+FACES = ("round", "dots", "wide")
+TRANSITIONS = ("pop", "slide", "wipe")
+STYLE_KEYS = {"palette": PALETTES, "opening": OPENINGS, "pointer": POINTERS, "face": FACES, "transition": TRANSITIONS}
+PARTS = {                         # where a pointer can tap or the camera can zoom (parts.tsx PARTS)
+    "dishwasher": ("buttons", "display", "handle", "door"),
+    "fridge": ("freezer", "door", "handle"),
+    "washer": ("door", "knob", "panel"),
+    "water_heater": ("hot_pipe", "cold_pipe", "tank", "burner"),
+    "ac_unit": ("fan", "grille", "top"),
+    "toilet": ("tank", "lever", "bowl", "base"),
+    "bulb": ("glass", "base"),
+    "panel": ("breakers", "switch", "door"),
+    "box": ("top", "front"),
+}
+BEAT_GAP = 1.8                    # longest quiet stretch in a cartoon scene before a beat is added (seconds)
 REMOTION_DIR = ROOT / "remotion"
 MAX_TEXT = 40
 
@@ -77,6 +97,15 @@ def validate_block(sc, idx, fmt):
         _text(r["title"], idx, "title", 48)
     if r.get("title_cue") is not None:
         _need(motion.cue_in_text(r["title_cue"], narr), idx, "title_cue is not spoken in this scene")
+    if kind in CARTOON:
+        if r.get("bg") is not None:
+            _need(r["bg"] in (1, 2, 3), idx, "bg must be 1, 2 or 3 (a colour of the video's palette)")
+        words = r.get("words") or []
+        _need(len(words) <= 6, idx, "words takes 6 entries or fewer")
+        for w in words:
+            _text(w.get("text"), idx, "words text", 18)
+            _need(len(str(w["text"]).split()) <= 3, idx, "words text is 1 to 3 words")
+            _timed(w, idx, narr, "words")
     if kind == "number":
         _text(str(r.get("value", "")), idx, "value", 14)
         c = r.get("count")
@@ -137,6 +166,13 @@ def validate_block(sc, idx, fmt):
         for b in say:
             _text(b.get("text"), idx, "say text", 32)
             _timed(b, idx, narr, "say")
+        for key, most in (("points", 4), ("zoom", 2)):
+            lst = r.get(key) or []
+            _need(len(lst) <= most, idx, f"toon takes {most} {key} or fewer")
+            for q in lst:
+                _need(isinstance(q, dict) and q.get("part") in PARTS.get(r.get("machine"), ()), idx,
+                      f"{key} part must be one of " + ", ".join(PARTS.get(r.get("machine"), ())))
+                _timed(q, idx, narr, key)
         fx = r.get("effects") or []
         _need(len(fx) <= 3, idx, "toon takes 3 effects or fewer")
         for e in fx:
@@ -279,6 +315,9 @@ def scene_props(item, s, sc, index, words, dur, frames, image=None):
             spec["effects"] = timed(r["effects"])
         if r.get("spin") is not None:
             spec["spin"] = bool(r["spin"])
+        for key in ("points", "zoom"):
+            if r.get(key):
+                spec[key] = timed(r[key])
     elif kind == "wrongright":
         w, g = timed([r["wrong"], r["right"]])
         if g["t"] < w["t"] + 0.8:
@@ -290,8 +329,82 @@ def scene_props(item, s, sc, index, words, dur, frames, image=None):
             spec["each"] = r["each"]
     elif kind == "reveal":
         spec.update(image=image, highlights=timed(r["highlights"]))
+    if kind in CARTOON:
+        cartoon_extras(item, s, r, index, spec, timed, dur)
     return {"kind": kind, "layout": pick_layout(item, index, r), "width": W, "height": H, "frames": int(frames),
             "seed": f"{item}:{index}", "pillar": s.get("pillar") or "", "spec": spec}
+
+
+def validate_style(s):
+    """The script-level `cartoon:` block. Bad values are dropped (never a reason to reject the script)."""
+    c = s.get("cartoon")
+    if c is None:
+        return []
+    if not isinstance(c, dict):
+        s.pop("cartoon")
+        return ["cartoon: must be a mapping"]
+    bad = []
+    for k in list(c):
+        if k not in STYLE_KEYS or c[k] not in STYLE_KEYS[k]:
+            bad.append(f"cartoon: {k} {c[k]!r} unknown")
+            c.pop(k)
+    return bad
+
+
+def style_for(item, s):
+    """The video's look: what the script says, else picked from the id (each choice from its own hash)."""
+    c = s.get("cartoon") if isinstance(s.get("cartoon"), dict) else {}
+    out = {}
+    for k, opts in STYLE_KEYS.items():
+        v = c.get(k)
+        out[k] = v if v in opts else opts[zlib.crc32(f"{item}:{k}".encode()) % len(opts)]
+    return out
+
+
+def pick_slot(item, index, block):
+    """One palette colour per scene: given (bg: 1-3), or rotated so neighbouring scenes always differ."""
+    if block.get("bg") in (1, 2, 3):
+        return block["bg"] - 1
+    return (zlib.crc32(item.encode()) + index) % 3
+
+
+def event_times(spec):
+    out = []
+    for key in ("words", "moods", "say", "effects", "points", "zoom"):
+        out += [e["t"] for e in spec.get(key) or [] if isinstance(e, dict) and "t" in e]
+    for key in ("wrong", "right"):
+        if isinstance(spec.get(key), dict):
+            out.append(spec[key]["t"])
+    for g in spec.get("groups") or []:
+        n = max(1, int(-(-g["value"] // 1)))
+        spread = min(2.2, 0.1 * n + 0.4)
+        out += [g["t"] + spread * k / n for k in range(n)]   # each object popping in counts
+    return sorted(out)
+
+
+def beats(times, dur, gap=BEAT_GAP):
+    """Small punch-ins so nothing sits still for more than about 1.8 seconds."""
+    pts = [0.0] + [t for t in times if 0 <= t <= dur] + [dur]
+    out = []
+    for a, b in zip(pts, pts[1:]):
+        t = a + gap
+        while t < b - 0.6:
+            out.append(round(t, 3))
+            t += gap
+    return out
+
+
+def cartoon_extras(item, s, r, index, spec, timed, dur):
+    st = style_for(item, s)
+    spec["style"] = {"palette": st["palette"], "slot": pick_slot(item, index, r), "transition": st["transition"],
+                     "pointer": st["pointer"], "face": st["face"]}
+    if r.get("words"):
+        words = timed(r["words"])
+        if r["words"][0].get("cue") is None and r["words"][0].get("start") is None:
+            words[0]["t"] = 0.0
+        spec["words"] = words
+        spec.pop("title", None)   # the big words take the title's place
+    spec["beats"] = beats(event_times(spec), dur)
 
 
 def plan(item, s, tts, d, cfg=None):

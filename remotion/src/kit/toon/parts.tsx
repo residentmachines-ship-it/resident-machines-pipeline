@@ -1,6 +1,6 @@
 import React from "react";
-import { interpolate } from "remotion";
-import { AMBER, ICE, INK, MINT, WHITE, clamp, easeBack, prog, seeded } from "../../lib";
+import { AbsoluteFill, interpolate, useVideoConfig } from "remotion";
+import { AMBER, FONT, ICE, INK, MINT, WHITE, clamp, easeBack, easeOut, prog, seeded } from "../../lib";
 
 // Cartoon mix (config.yaml cartoon_scenes: true): flat machines with simple faces, drawn in code.
 // Original shapes only: plain household machines with two round eyes and a line mouth. No people, no
@@ -11,9 +11,11 @@ export const BODY = "#E6ECF3";
 export const TRIM = "#B9C6D6";
 export const DARK = "#2A3A55";
 export const GLASS = "#2E5C8A";
-export const OUT = 10; // outline width in machine units
+export const OUT = 15; // thick dark outline, in machine units (bright backgrounds need it)
 
 export const MOODS = ["calm", "happy", "worried", "tired", "confused", "proud"] as const;
+export const FACES = ["round", "dots", "wide"] as const; // eye style, chosen per video
+export type FaceStyle = (typeof FACES)[number];
 export type Mood = (typeof MOODS)[number];
 export const MACHINES = ["dishwasher", "fridge", "washer", "water_heater", "ac_unit", "toilet", "bulb", "panel", "box"] as const;
 export type Machine = (typeof MACHINES)[number];
@@ -38,7 +40,8 @@ export const Face: React.FC<{
   seed: string;
   size?: number;
   line?: string; // mouth and brow colour (light on a dark glass face)
-}> = ({ mood, s, since, seed, size = 1, line = INK }) => {
+  style?: FaceStyle;
+}> = ({ mood, s, since, seed, size = 1, line = INK, style = "round" }) => {
   // blink about every 3 seconds, at a seeded offset so two machines never blink together
   const period = 2.6 + seeded(seed, 7) * 1.4;
   const ph = (s + seeded(seed, 8) * period) % period;
@@ -50,9 +53,20 @@ export const Face: React.FC<{
       return <path d={`M ${x - 26} 6 Q ${x} -26 ${x + 26} 6`} fill="none" stroke={line} strokeWidth={9} strokeLinecap="round" />;
     }
     const lid = mood === "tired" ? 0.5 : 1;
+    if (style === "dots") {
+      return <ellipse cx={x + look * 0.4} cy={mood === "tired" ? 8 : 2} rx={14} ry={(mood === "tired" ? 7 : 18) * blink} fill={line} />;
+    }
+    if (style === "wide") {
+      return (
+        <g>
+          <ellipse cx={x * 1.15} cy={0} rx={36} ry={28 * blink * (mood === "tired" ? 0.55 : 1)} fill={WHITE} stroke={INK} strokeWidth={8} />
+          <circle cx={x * 1.15 + look} cy={4} r={12 * Math.min(1, blink * 1.4)} fill={INK} />
+        </g>
+      );
+    }
     return (
       <g>
-        <ellipse cx={x} cy={0} rx={30} ry={34 * blink} fill={WHITE} stroke={INK} strokeWidth={6} />
+        <ellipse cx={x} cy={0} rx={30} ry={34 * blink} fill={WHITE} stroke={INK} strokeWidth={8} />
         <circle cx={x + look} cy={mood === "tired" ? 10 : 4} r={14 * Math.min(1, blink * 1.4)} fill={INK} />
         {lid < 1 && blink > 0.5 ? (
           <path d={`M ${x - 33} 0 A 33 33 0 0 1 ${x + 33} 0 Z`} fill={TRIM} stroke={INK} strokeWidth={6} />
@@ -245,7 +259,8 @@ export const Toon: React.FC<{
   spin?: boolean;
   glow?: number;
   enter?: number;
-}> = ({ machine, cx, cy, scale, s, fps, frame, moods, seed, spin, glow, enter = 0 }) => {
+  face?: FaceStyle;
+}> = ({ machine, cx, cy, scale, s, fps, frame, moods, seed, spin, glow, enter = 0, face = "round" }) => {
   const list = moods.length ? moods : [{ mood: "calm" as Mood, t: 0 }];
   const { item } = current(list, s);
   const since = Math.max(0, s - item.t);
@@ -260,7 +275,7 @@ export const Toon: React.FC<{
       <ellipse cx={0} cy={262 + hop / scale} rx={190} ry={22} fill="#000" opacity={0.28} />
       <MachineBody machine={machine} s={s} spin={spin} glow={glow} />
       <g transform={`translate(${f.x} ${f.y})`}>
-        <Face mood={item.mood} s={s} since={since} seed={seed} size={f.size} line={f.dark ? WHITE : INK} />
+        <Face mood={item.mood} s={s} since={since} seed={seed} size={f.size} line={f.dark ? WHITE : INK} style={face} />
       </g>
     </g>
   );
@@ -468,3 +483,181 @@ export const IconShape: React.FC<{ icon: Icon; color?: string }> = ({ icon, colo
       return <path d="M -40 -2 L 0 -40 L 40 -2 L 30 -2 L 30 40 L -30 40 L -30 -2 Z" fill={color ?? WHITE} {...st} />;
   }
 };
+
+
+// ------------------------------------------------------------------ bright stage, big words, pointer, camera
+
+/** Bright palettes: one per video, one colour of it per scene (navy stays for the end card). Python
+ * (remotion_scenes.PALETTES) picks the palette and the colour; these names must match. */
+type Tone = { fill: string; spot: string; line: string };
+const tone = (fill: string, spot: string, line: string): Tone => ({ fill, spot, line });
+export const PALETTES: Record<string, Tone[]> = {
+  sunny: [tone(AMBER, "#FFD38A", "#F0A12E"), tone(MINT, "#6FDDB6", "#24A57A"), tone(ICE, "#B5E6FF", "#5FC0F2")],
+  citrus: [tone("#FFE066", "#FFF0A8", "#F2C933"), tone("#A8E06A", "#CDF0A2", "#86C848"), tone("#FF9F5A", "#FFC69A", "#F2843A")],
+  ocean: [tone("#7FD3FF", "#B5E6FF", "#5FC0F2"), tone("#5ED6C8", "#9CE9E0", "#3EBDAE"), tone("#9FB4FF", "#C9D4FF", "#7F98F2")],
+  sorbet: [tone("#FFB8A0", "#FFD7C9", "#F59B80"), tone("#FF9EC7", "#FFC9E0", "#F27FB0"), tone("#8EE3C0", "#BDF0DA", "#6CCFA6")],
+  meadow: [tone("#8FD46B", "#BDE8A5", "#72BD4E"), tone("#FFD35C", "#FFE79E", "#F2BC33"), tone("#4FC3B0", "#8EDDD0", "#33A895")],
+};
+export const TRANSITIONS = ["pop", "slide", "wipe"] as const;
+export type Transition = (typeof TRANSITIONS)[number];
+
+export const Stage: React.FC<{ palette?: string; slot?: number; transition?: Transition; s: number; children: React.ReactNode }> = ({
+  palette,
+  slot = 0,
+  transition = "pop",
+  s,
+  children,
+}) => {
+  const { width: w, height: h } = useVideoConfig();
+  const pal = PALETTES[palette ?? "sunny"] ?? PALETTES.sunny;
+  const c = pal[((slot % pal.length) + pal.length) % pal.length];
+  const drift = (s * 18) % 120;
+  const e = interpolate(s, [0, 0.38], [0, 1], { ...clamp, easing: easeOut });
+  const pop = interpolate(s, [0, 0.38], [0, 1], { ...clamp, easing: easeBack });
+  const enter: React.CSSProperties =
+    transition === "slide"
+      ? { translate: `${(1 - e) * w}px 0px` }
+      : transition === "wipe"
+        ? { clipPath: `circle(${e * 120}% at 50% 45%)` }
+        : { scale: interpolate(pop, [0, 1], [0.86, 1]), opacity: Math.min(1, e * 1.6) };
+  return (
+    <AbsoluteFill style={{ fontFamily: FONT, backgroundColor: c.fill }}>
+      <AbsoluteFill style={enter}>
+        <svg width={w} height={h} style={{ position: "absolute", inset: 0 }}>
+          <defs>
+            <radialGradient id="spot" cx="50%" cy="42%" r="60%">
+              <stop offset="0%" stopColor={c.spot} />
+              <stop offset="100%" stopColor={c.fill} />
+            </radialGradient>
+          </defs>
+          <rect width={w} height={h} fill="url(#spot)" />
+          {Array.from({ length: 26 }).map((_, i) => (
+            <line key={i} x1={-h + i * 120 + drift} y1={h} x2={i * 120 + drift} y2={0} stroke={c.line} strokeWidth={14} opacity={0.18} />
+          ))}
+        </svg>
+        <AbsoluteFill>{children}</AbsoluteFill>
+      </AbsoluteFill>
+    </AbsoluteFill>
+  );
+};
+
+/** The series tag on a bright stage: a small dark pill. */
+export const Pill: React.FC<{ pillar?: string; x: number; y: number; w: number }> = ({ pillar, x, y, w }) =>
+  pillar ? (
+    <div style={{ position: "absolute", left: x, top: y, background: INK, color: WHITE, fontWeight: 800, fontSize: w * 0.024, padding: "6px 16px",
+      borderRadius: 30 }}>
+      {pillar}
+    </div>
+  ) : null;
+
+/** 1 to 3 big words that change with the voice (in place of a fixed title). */
+export const BigWords: React.FC<{ words: { text: string; t: number }[]; s: number; frame: number; fps: number; x: number; y: number; w: number }> = ({
+  words,
+  s,
+  frame,
+  fps,
+  x,
+  y,
+  w,
+}) => {
+  if (!words.length || s < words[0].t) return null;
+  const { item, index } = current(words, s);
+  const p = prog(frame, fps, item.t, item.t + 0.3, easeBack);
+  const size = item.text.length <= 8 ? 150 : item.text.length <= 13 ? 118 : 96;
+  return (
+    <div key={index} style={{ position: "absolute", left: x, top: y, width: w, textAlign: "center", color: INK, fontWeight: 800, fontSize: size,
+      lineHeight: 1, letterSpacing: -2, scale: interpolate(p, [0, 1], [0.6, 1]), opacity: Math.min(1, p * 2), rotate: `${(index % 2 ? 1 : -1) * 2}deg`,
+      WebkitTextStroke: `10px ${WHITE}`, paintOrder: "stroke fill" }}>
+      {item.text}
+    </div>
+  );
+};
+
+/** Where a pointer can tap or the camera can zoom, per machine (machine units). Python checks the names. */
+export const PARTS: Record<Machine, Record<string, [number, number]>> = {
+  dishwasher: { buttons: [98, -170], display: [-78, -170], handle: [0, -92], door: [0, 80] },
+  fridge: { freezer: [0, -165], door: [0, 100], handle: [103, -10] },
+  washer: { door: [0, 36], knob: [122, -168], panel: [-90, -168] },
+  water_heater: { hot_pipe: [45, -290], cold_pipe: [-45, -290], tank: [0, 40], burner: [0, 172] },
+  ac_unit: { fan: [0, 78], grille: [-148, 0], top: [0, -200] },
+  toilet: { tank: [0, -165], lever: [-81, -215], bowl: [0, -60], base: [0, 190] },
+  bulb: { glass: [0, -130], base: [0, 155] },
+  panel: { breakers: [0, 80], switch: [-58, -13], door: [0, -200] },
+  box: { top: [0, -180], front: [0, 60] },
+};
+
+export const POINTERS = ["arrow", "wand", "ring"] as const;
+export type PointerStyle = (typeof POINTERS)[number];
+
+/** A cartoon pointer that slides in, taps the part when it is named, shows a ripple, then leaves.
+ * arrow: chunky arrow. wand: a stick with a star. ring: a magnifying ring that lands on the part. */
+export const Pointer: React.FC<{ x: number; y: number; t: number; s: number; style?: PointerStyle }> = ({ x, y, t, s, style = "arrow" }) => {
+  const u = s - t;
+  if (u < -0.45 || u > 1.6) return null;
+  const slide = interpolate(u, [-0.45, -0.05], [1, 0], { ...clamp, easing: easeOut });
+  const leave = interpolate(u, [1.2, 1.6], [0, 1], clamp);
+  const press = u >= 0 && u < 0.22 ? interpolate(u, [0, 0.1, 0.22], [1, 0.82, 1]) : 1;
+  const ring = u >= 0 && u < 0.6 ? u / 0.6 : -1;
+  const ripple = ring >= 0 ? <circle cx={x} cy={y} r={20 + 70 * ring} fill="none" stroke={WHITE} strokeWidth={10 * (1 - ring)} opacity={1 - ring} /> : null;
+  if (style === "ring") {
+    const ox = x + 300 * slide + 320 * leave;
+    const oy = y - 120 * slide - 200 * leave;
+    return (
+      <g>
+        {ripple}
+        <g transform={`translate(${ox} ${oy}) scale(${press})`}>
+          <line x1={46} y1={46} x2={110} y2={110} stroke={INK} strokeWidth={26} strokeLinecap="round" />
+          <line x1={46} y1={46} x2={110} y2={110} stroke={AMBER} strokeWidth={12} strokeLinecap="round" />
+          <circle cx={0} cy={0} r={62} fill="none" stroke={INK} strokeWidth={24} />
+          <circle cx={0} cy={0} r={62} fill="none" stroke={WHITE} strokeWidth={10} />
+        </g>
+      </g>
+    );
+  }
+  const ox = x + 46 + 260 * slide + 300 * leave;
+  const oy = y + 46 + 160 * slide + 180 * leave;
+  if (style === "wand") {
+    return (
+      <g>
+        {ripple}
+        <g transform={`translate(${ox - 46} ${oy - 46}) rotate(${-30 + (u >= 0 && u < 0.3 ? 12 : 0)}) scale(${press})`}>
+          <rect x={-9} y={20} width={18} height={150} rx={9} fill={INK} />
+          <rect x={-4} y={24} width={8} height={142} rx={4} fill={WHITE} />
+          <path d="M 0 -40 L 11 -12 L 40 -12 L 17 6 L 26 34 L 0 17 L -26 34 L -17 6 L -40 -12 L -11 -12 Z" fill={AMBER} stroke={INK}
+            strokeWidth={8} strokeLinejoin="round" />
+        </g>
+      </g>
+    );
+  }
+  return (
+    <g>
+      {ripple}
+      <g transform={`translate(${ox} ${oy}) rotate(-35) scale(${press})`}>
+        <path d="M 0 -62 L 42 4 L 14 4 L 14 58 L -14 58 L -14 4 L -42 4 Z" fill={WHITE} stroke={INK} strokeWidth={9} strokeLinejoin="round"
+          transform="rotate(-10)" />
+      </g>
+    </g>
+  );
+};
+
+/** Camera: a zoom onto a part (in for 1.4 s, then back) and a small punch-in on every beat. */
+export const camera = (s: number, zooms: { x: number; y: number; t: number }[], beats: number[]) => {
+  let k = 1;
+  let fx = 0.5;
+  let fy = 0.5;
+  for (const z of zooms) {
+    const a = interpolate(s, [z.t, z.t + 0.35, z.t + 1.4, z.t + 1.75], [0, 1, 1, 0], { ...clamp, easing: easeOut });
+    if (a > 0) {
+      k = 1 + 0.55 * a;
+      fx = z.x;
+      fy = z.y;
+    }
+  }
+  for (const b of beats) {
+    if (s >= b && s < b + 0.35) k *= interpolate(s, [b, b + 0.12, b + 0.35], [1, 1.05, 1]);
+  }
+  return { k, fx, fy };
+};
+
+/** The per-video look, picked by the pipeline so videos never share one template. */
+export type CartoonStyle = { palette: string; slot: number; transition: Transition; pointer: PointerStyle; face: FaceStyle };

@@ -29,6 +29,15 @@ Three groups of checks, all pure functions (unit-tested, no network):
    * a fact-check table in the script body (one row per claim)
    * ai_disclosure: true (the AI label goes on every autopilot upload)
 
+4. Cartoon look (only Shorts with cartoon scenes: toon, wrongright, tally), the no-template rule:
+   * a Short never shares its palette or its opening with the Short just before it (by id number,
+     across batches)
+   * the whole look (palette, opening, pointer, face, transition) is never the same as one of the
+     RECENT_LOOKS Shorts before it
+   * in a batch: a palette at most MAX_SAME_PALETTE times, an opening at most MAX_SAME_OPENING times,
+     and with 4+ cartoon Shorts at least 2 kinds each of pointer, face and transition
+   Scene layouts are already compared above (kit scene types are part of the layout fingerprint).
+
 Prints and returns reasons only (item IDs, check names, scores), never script text.
 """
 import re
@@ -46,6 +55,10 @@ MIN_PILLARS = 3
 MIN_SOURCES = 3
 MIN_DOMAINS = 2
 MIN_ANGLE_CHARS = 40
+RECENT_LOOKS = 6
+MAX_SAME_PALETTE = 2
+MAX_SAME_OPENING = 3
+CARTOON_KINDS = ("toon", "wrongright", "tally")
 HOOK_TYPES = ("question", "surprise", "scenario", "myth", "number", "comparison", "story")
 PRIMARY_SUFFIXES = (".gov", ".gov.uk", ".gc.ca", ".gov.au", ".edu", ".ac.uk", ".edu.au", ".mil")
 PRIMARY_HOSTS = (
@@ -217,6 +230,78 @@ def batch_variety(scripts):
     return why
 
 
+def is_cartoon(script):
+    return script.get("format") == "short" and any(
+        isinstance(sc.get("remotion"), dict) and sc["remotion"].get("scene") in CARTOON_KINDS
+        for sc in script.get("scenes") or [])
+
+
+def look(script):
+    """The video's cartoon look: palette, opening, pointer, face, transition (filled from the id when unset)."""
+    from pipeline.remotion_scenes import style_for
+    from pipeline.short_openings import opening_of
+    st = style_for(str(script.get("id")), script)
+    declared = (script.get("cartoon") or {}).get("opening") if isinstance(script.get("cartoon"), dict) else None
+    found = opening_of(script) or ["?"]
+    st["opening"] = declared or found[0]
+    return st
+
+
+def _short_no(sid):
+    m = re.match(r"^RM-S(\d+)$", str(sid))
+    return int(m.group(1)) if m else None
+
+
+def look_reasons(scripts, history):
+    """{id: [reasons]} for the new cartoon Shorts in `scripts` (no-template rule, group 4)."""
+    new_ids = {str(s.get("id")) for s in scripts}
+    seen, ordered = set(), []
+    for s in list(history) + list(scripts):
+        sid = str(s.get("id"))
+        if sid in seen or _short_no(sid) is None or not is_cartoon(s):
+            continue
+        seen.add(sid)
+        ordered.append(s)
+    ordered.sort(key=lambda s: _short_no(s.get("id")))
+    per = {}
+    keys = ("palette", "opening", "pointer", "face", "transition")
+    for i, s in enumerate(ordered):
+        sid = str(s.get("id"))
+        if sid not in new_ids:
+            continue
+        why, me = [], look(s)
+        if i > 0:
+            prev = ordered[i - 1]
+            pl = look(prev)
+            for k in ("palette", "opening"):
+                if me[k] == pl[k]:
+                    why.append(f"same cartoon {k} ({me[k]}) as {prev.get('id')}, the Short before it")
+        for old in ordered[max(0, i - RECENT_LOOKS):i]:
+            if all(me[k] == look(old)[k] for k in keys):
+                why.append(f"same cartoon look as {old.get('id')} (palette, opening, pointer, face, transition)")
+                break
+        per[sid] = why
+    return per
+
+
+def look_variety(scripts):
+    """Batch reasons for the cartoon looks (group 4)."""
+    cs = [look(s) for s in scripts if is_cartoon(s)]
+    why = []
+    for k, most in (("palette", MAX_SAME_PALETTE), ("opening", MAX_SAME_OPENING)):
+        counts = {}
+        for st in cs:
+            counts[st[k]] = counts.get(st[k], 0) + 1
+        for v, n in counts.items():
+            if n > most:
+                why.append(f"{n} cartoon Shorts use {k} {v} (max {most})")
+    if len(cs) >= 4:
+        for k in ("pointer", "face", "transition"):
+            if len({st[k] for st in cs}) < 2:
+                why.append(f"every cartoon Short uses the same {k}; vary it")
+    return why
+
+
 def check_batch(items, history):
     """items: [(script, body)], history: [script]. Returns ({id: [reasons]}, [batch reasons]).
 
@@ -225,6 +310,7 @@ def check_batch(items, history):
     """
     per = {}
     accepted = []
+    looks = look_reasons([s for s, _ in items], history)
     for script, body in items:
         sid = str(script.get("id"))
         skip = {str(x) for x in (script.get("replaces") or [])} if isinstance(script.get("replaces"), list) \
@@ -236,7 +322,8 @@ def check_batch(items, history):
             why += compare(script, old)
         for prev in accepted:
             why += [w + " (same batch)" for w in compare(script, prev)]
+        why += looks.get(sid, [])
         per[sid] = why
         if not why:
             accepted.append(script)
-    return per, batch_variety([s for s, _ in items])
+    return per, batch_variety([s for s, _ in items]) + look_variety([s for s, _ in items])

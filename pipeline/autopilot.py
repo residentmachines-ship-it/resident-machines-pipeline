@@ -115,6 +115,7 @@ def intake_checks(script, body, file_item, cal_ids, compliance, cal_rows=None, c
                                            if str(c.get("result", "")).upper() == "FAIL" else "no PASS recorded"))
     why += short_openings.short_problems(script, cal_rows)  # answer first, 100 words or fewer, live related_long
     why += short_openings.text_slide_problems(script, cfg)   # cartoon mix on: no plain text slides
+    why += short_openings.style_problems(script, cfg)        # cartoon mix on: look named, opening real
     return why
 
 

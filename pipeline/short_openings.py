@@ -94,3 +94,43 @@ def text_slide_problems(script, cfg):
     if not any(k in CARTOON for k in kinds):
         why.append("cartoon mix is on: the Short needs at least one cartoon scene (toon, wrongright or tally)")
     return why
+
+
+OPENINGS = ("question", "wrong_way_first", "surprising_number", "close_up")
+
+
+def opening_of(script):
+    """What scene 1 actually opens with, as the cartoon `opening` names it (None if it fits none)."""
+    scenes = script.get("scenes") or []
+    if not scenes:
+        return None
+    first = scenes[0]
+    r = first.get("remotion") if isinstance(first.get("remotion"), dict) else {}
+    kind = r.get("scene")
+    line = (first.get("narration") or "").strip()
+    found = []
+    if kind == "wrongright":
+        found.append("wrong_way_first")
+    if kind in ("tally", "number"):
+        found.append("surprising_number")
+    if kind == "toon" and r.get("zoom"):
+        found.append("close_up")
+    sentence = re.split(r"(?<=[.!?])\s", line, maxsplit=1)[0] if line else ""
+    if sentence.endswith("?"):
+        found.append("question")
+    return found
+
+
+def style_problems(script, cfg):
+    """Cartoon mix on: the Short names its look, and its opening is what scene 1 really does."""
+    if script.get("format") != "short" or not cartoon_on(cfg):
+        return []
+    c = script.get("cartoon") if isinstance(script.get("cartoon"), dict) else {}
+    why = []
+    for k in ("palette", "opening"):
+        if not c.get(k):
+            why.append(f"cartoon mix is on: set cartoon: {k} (no-template rule)")
+    op = c.get("opening")
+    if op and op not in opening_of(script):
+        why.append(f"cartoon opening is {op}, but scene 1 does not open that way")
+    return why

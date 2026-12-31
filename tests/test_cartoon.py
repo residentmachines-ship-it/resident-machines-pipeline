@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from pipeline import autopilot, remotion_scenes as rs, short_openings
+from pipeline import autopilot, music, originality, remotion_scenes as rs, short_openings
 from pipeline.common import EXAMPLES, ROOT, load_script, validate_script
 
 
@@ -22,6 +22,7 @@ def fake_tts(s):
     return {"sample_rate": 24000, "scenes": scenes}
 
 EX = EXAMPLES / "TEST-SHORT-004.md"
+EX2 = EXAMPLES / "TEST-SHORT-005.md"
 PARTS = ROOT / "remotion" / "src" / "kit" / "toon" / "parts.tsx"
 ON = {"renderer": "mixed", "cartoon_scenes": True}
 
@@ -31,10 +32,23 @@ def ts_list(name):
     return tuple(re.findall(r'"([a-z_]+)"', m.group(1)))
 
 
+def ts_keys(name):
+    body = PARTS.read_text().split(f"export const {name}", 1)[1].split("\n};", 1)[0]
+    return tuple(re.findall(r"^  ([a-z_]+): ", body, re.M))
+
+
 class ListsMatchTest(unittest.TestCase):
     def test_python_and_remotion_agree(self):
-        for name in ("MACHINES", "MOODS", "EFFECTS", "ICONS"):
+        for name in ("MACHINES", "MOODS", "EFFECTS", "ICONS", "POINTERS", "FACES", "TRANSITIONS"):
             self.assertEqual(getattr(rs, name), ts_list(name), name)
+        self.assertEqual(rs.PALETTES, ts_keys("PALETTES"))
+        self.assertEqual(tuple(rs.PARTS), ts_keys("PARTS"))
+
+    def test_parts_names_match(self):
+        body = PARTS.read_text().split("export const PARTS", 1)[1].split("\n};", 1)[0]
+        for machine, parts in rs.PARTS.items():
+            line = re.search(rf"^  {machine}: \{{(.*)\}},$", body, re.M).group(1)
+            self.assertEqual(parts, tuple(re.findall(r"([a-z_]+): \[", line)), machine)
 
     def test_no_shocked_or_scared_faces(self):
         for bad in ("shocked", "scared", "angry", "crying"):
@@ -70,10 +84,10 @@ class ValidateTest(unittest.TestCase):
         self._bad(lambda s: s["scenes"][0]["remotion"]["moods"].append({"mood": "shocked"}))
 
     def test_bubble_too_long(self):
-        self._bad(lambda s: s["scenes"][0]["remotion"]["say"][0].update(text="x" * 33))
+        self._bad(lambda s: s["scenes"][0]["remotion"].update(say=[{"text": "x" * 33, "cue": "skip that"}]))
 
     def test_bubble_cue_not_spoken(self):
-        self._bad(lambda s: s["scenes"][0]["remotion"]["say"][0].update(cue="never said"))
+        self._bad(lambda s: s["scenes"][0]["remotion"].update(say=[{"text": "Skip it", "cue": "never said"}]))
 
     def test_too_many_effects(self):
         self._bad(lambda s: s["scenes"][0]["remotion"].update(effects=[{"kind": "heat"}] * 4))
@@ -129,6 +143,8 @@ class SwitchTest(unittest.TestCase):
 class PropsTest(unittest.TestCase):
     def setUp(self):
         s = load_script(EX)
+        s["scenes"][3]["remotion"]["say"] = [{"text": "How dirty is this?", "cue": "check how dirty"},
+                                             {"text": "Washing to match", "cue": "to match"}]
         self.jobs = {i: p for i, _, p, _ in rs.plan("TEST-SHORT-004", s, fake_tts(s), Path(tempfile.mkdtemp()), ON)}
 
     def test_first_mood_from_the_start(self):
@@ -205,6 +221,130 @@ class TextSlideTest(unittest.TestCase):
         with_off = autopilot.intake_checks(s, "", "RM-S030", set(), comp, [], {"renderer": "mixed"})
         self.assertTrue(any("text slide" in w for w in with_on))
         self.assertFalse(any("text slide" in w for w in with_off))
+
+
+class BrightStyleTest(unittest.TestCase):
+    def setUp(self):
+        self.s = load_script(EX)
+        self.jobs = {i: p for i, _, p, _ in rs.plan("TEST-SHORT-004", self.s, fake_tts(self.s), Path(tempfile.mkdtemp()), ON)}
+
+    def test_neighbouring_scenes_differ_in_colour(self):
+        slots = [self.jobs[i]["spec"]["style"]["slot"] for i in sorted(self.jobs)]
+        self.assertTrue(all(a != b for a, b in zip(slots, slots[1:])), slots)
+
+    def test_big_words_replace_the_title(self):
+        sp = self.jobs[2]["spec"]
+        self.assertNotIn("title", sp)
+        self.assertEqual([w["text"] for w in sp["words"]][:2], ["By hand", "27 gallons"])
+        self.assertEqual(self.jobs[1]["spec"]["words"][0]["t"], 0.0)
+
+    def test_words_are_short(self):
+        s = load_script(EX)
+        s["scenes"][0]["remotion"]["words"][0]["text"] = "Four whole words here"
+        validate_script(s)
+        self.assertEqual(len(s["_remotion_dropped"]), 1)
+
+    def test_pointer_needs_a_real_part(self):
+        s = load_script(EX)
+        s["scenes"][0]["remotion"]["points"][0]["part"] = "engine"
+        validate_script(s)
+        self.assertEqual(len(s["_remotion_dropped"]), 1)
+
+    def test_no_quiet_stretch_over_two_seconds(self):
+        self.assertEqual(rs.beats([], 6.0), [1.8, 3.6])
+        for dur in (3.0, 6.5, 9.0):
+            pts = sorted([0.0, dur] + rs.beats([1.0], dur) + [1.0])
+            self.assertTrue(all(b - a <= rs.BEAT_GAP + 1e-6 or b == dur for a, b in zip(pts, pts[1:])))
+
+    def test_points_and_zoom_timed(self):
+        sp = self.jobs[4]["spec"]
+        self.assertEqual(sp["zoom"][0]["part"], "display")
+        self.assertIn("t", sp["points"][0])
+
+
+class NoTemplateTest(unittest.TestCase):
+    def setUp(self):
+        self.a = load_script(EX)
+        self.b = load_script(EX2)
+
+    def _as(self, s, sid):
+        s = copy.deepcopy(s)
+        s["id"] = sid
+        return s
+
+    def test_samples_differ_in_every_choice(self):
+        la, lb = originality.look(self.a), originality.look(self.b)
+        for k in ("palette", "opening", "pointer", "face", "transition"):
+            self.assertNotEqual(la[k], lb[k], k)
+        self.assertNotEqual(originality.structure(self.a), originality.structure(self.b))
+
+    def test_declared_opening_must_be_real(self):
+        s = copy.deepcopy(self.b)
+        s["cartoon"]["opening"] = "question"
+        why = short_openings.style_problems(s, ON)
+        self.assertTrue(any("does not open that way" in w for w in why))
+        self.assertEqual(short_openings.style_problems(self.a, ON), [])
+        self.assertEqual(short_openings.style_problems(self.b, ON), [])
+
+    def test_look_must_be_named_when_on(self):
+        s = copy.deepcopy(self.a)
+        s.pop("cartoon")
+        self.assertEqual(len(short_openings.style_problems(s, ON)), 2)
+        self.assertEqual(short_openings.style_problems(s, {"renderer": "mixed"}), [])
+
+    def test_unknown_look_value_dropped(self):
+        s = load_script(EX)
+        s["cartoon"]["palette"] = "neon"
+        validate_script(s)
+        self.assertNotIn("palette", s["cartoon"])
+
+    def test_same_palette_as_the_short_before(self):
+        prev = self._as(self.a, "RM-S040")
+        new = self._as(self.b, "RM-S041")
+        new["cartoon"]["palette"] = "sunny"
+        why = originality.look_reasons([new], [prev])["RM-S041"]
+        self.assertTrue(any("same cartoon palette" in w for w in why))
+
+    def test_different_looks_pass(self):
+        prev = self._as(self.a, "RM-S040")
+        new = self._as(self.b, "RM-S041")
+        self.assertEqual(originality.look_reasons([new], [prev])["RM-S041"], [])
+
+    def test_same_whole_look_recently(self):
+        old = self._as(self.a, "RM-S040")
+        mid = self._as(self.b, "RM-S041")
+        new = self._as(self.a, "RM-S042")
+        why = originality.look_reasons([new], [old, mid])["RM-S042"]
+        self.assertTrue(any("same cartoon look as RM-S040" in w for w in why))
+
+    def test_batch_palette_limit(self):
+        batch = [self._as(self.a, f"RM-S05{k}") for k in range(3)]
+        self.assertTrue(any("palette sunny" in w for w in originality.look_variety(batch)))
+
+    def test_old_shorts_without_cartoon_are_ignored(self):
+        old = load_script(EXAMPLES / "TEST-SHORT-003.md")
+        old["id"] = "RM-S040"
+        self.assertFalse(originality.is_cartoon(old))
+        self.assertEqual(originality.look_reasons([self._as(self.a, "RM-S041")], [old])["RM-S041"], [])
+
+    def test_wired_into_check_batch(self):
+        prev = self._as(self.a, "RM-S040")
+        new = self._as(self.b, "RM-S041")
+        new["cartoon"]["opening"] = "question"   # same as the Short before it (and not what scene 1 does)
+        per, _ = originality.check_batch([(new, "")], [prev])
+        self.assertTrue(any("same cartoon opening" in w for w in per["RM-S041"]))
+
+
+class MusicRotationTest(unittest.TestCase):
+    ROWS = [{"file_name": f"track{k:02d}.mp3"} for k in range(14)]
+
+    def test_neighbouring_shorts_never_share_a_track(self):
+        picks = [music.pick(self.ROWS, f"RM-S{n:03d}", rotate=True)["file_name"] for n in range(20, 60)]
+        self.assertTrue(all(a != b for a, b in zip(picks, picks[1:])))
+        self.assertEqual(len(set(picks)), 14)
+
+    def test_off_keeps_the_old_pick(self):
+        self.assertEqual(music.pick(self.ROWS, "RM-S030"), music.pick(self.ROWS, "RM-S030", rotate=False))
 
 
 if __name__ == "__main__":
