@@ -36,8 +36,8 @@ scenes:
         - {text: "Too much", cue: "too much electricity"}
         - {text: "Wire gets hot", cue: "gets hot"}
       glow:
-        - {kind: current, path: [[0.15, 0.52], [0.4, 0.5], [0.65, 0.48], [0.88, 0.46]], cue: "too much electricity"}
-        - {kind: heat, path: [[0.6, 0.48]], cue: "gets hot"}
+        - {kind: current, path: [[0.08, 0.33], [0.22, 0.42], [0.37, 0.5], [0.5, 0.55]], cue: "too much electricity"}
+        - {kind: heat, path: [[0.48, 0.54]], cue: "gets hot"}
   - narration: "Inside a fuse, a thin strip of metal melts and breaks the path. Then the fuse has to be replaced."
     visual: {type: flux, style: macro, prompt: "extreme close-up of the thin flat metal strip inside a household fuse, the strip melted and broken in the middle with a small dark burn mark, glass and metal around it"}
     remotion:
@@ -48,11 +48,11 @@ scenes:
         - {text: "Strip melts", cue: "melts"}
         - {text: "Replace it", cue: "replaced"}
       chips:
-        - {text: "Metal strip", point: [0.5, 0.45], pin: true, cue: "thin strip"}
+        - {text: "Metal strip", point: [0.5, 0.55], pin: true, cue: "thin strip"}
       glow:
-        - {kind: heat, path: [[0.5, 0.45]], cue: "melts"}
+        - {kind: heat, path: [[0.5, 0.55]], cue: "melts"}
   - narration: "A breaker has a switch that flips off instead. Once the problem is fixed, it can be switched back on."
-    visual: {type: flux, style: macro, prompt: "a row of black home circuit breakers in an open electrical panel, one breaker switch flipped to the off position"}
+    visual: {type: flux, style: macro, prompt: "a row of plain black home circuit breakers with blank unmarked switches in an open electrical panel, one breaker switch flipped to the off position"}
     remotion:
       scene: photo
       move: push_in
