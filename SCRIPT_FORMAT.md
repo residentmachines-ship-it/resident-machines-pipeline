@@ -125,32 +125,61 @@ Three more kit scenes draw flat cartoon machines in code: no AI pictures, nothin
 both `renderer: mixed` and `cartoon_scenes: true` in config.yaml (default off); with either off the scene
 uses its classic `visual:`, so every scene still needs one. Shorts only, like the rest of the kit.
 
+Look: one bright colour per scene (from the video's palette; neighbouring scenes always differ), thick dark
+outlines, navy only on the end card. Something changes every 1 to 2 seconds: big words, a pointer tap, a
+zoom, a pop-in, or a small automatic punch-in when nothing else happens for 1.8 seconds.
+
+The video's look, at the top of the script (the no-template rule; anything left out is picked from the id):
+
+```yaml
+cartoon: {palette: sunny, opening: question, pointer: arrow, face: round, transition: pop}
+#  palette:    sunny, citrus, ocean, sorbet, meadow   (3 bright colours each)
+#  opening:    question (scene 1's first sentence asks), wrong_way_first (scene 1 is wrongright),
+#              surprising_number (scene 1 is tally), close_up (scene 1 is toon with a zoom)
+#  pointer:    arrow, wand, ring      face: round, dots, wide      transition: pop, slide, wipe
+```
+
+Scenes (every scene can also take `words`, and `bg: 1|2|3` to pick its palette colour):
+
 ```yaml
     remotion: {scene: toon, machine: dishwasher,                  # a machine with a face that reacts
-               moods: [{mood: calm}, {mood: happy, cue: "skip it"}],          # 1 to 4; the first one shows from the start
-               say: [{text: "Skip the rinse!", cue: "skip it"}],               # 0 to 3 speech bubbles, 32 characters
-               effects: [{kind: sparkle, cue: "skip it"}]}                     # 0 to 3
+               words: [{text: "Rinse first?"}, {text: "Skip it!", cue: "skip that"}],   # 1 to 3 words each, 18 characters
+               moods: [{mood: calm}, {mood: happy, cue: "skip that"}],         # 1 to 4; the first one shows from the start
+               points: [{part: door, cue: "the dishwasher"}],                 # 0 to 4 pointer taps, as the part is named
+               zoom: [{part: display, cue: "check how dirty"}],               # 0 to 2 zooms onto a part
+               say: [{text: "Skip the rinse!", cue: "skip that"}],             # 0 to 3 speech bubbles, 32 characters
+               effects: [{kind: sparkle, cue: "skip that"}]}                   # 0 to 3
     remotion: {scene: wrongright, machine: dishwasher,            # worried at the wrong way, happy at the right way
-               wrong: {text: "Rinse every plate under the tap", cue: "the wrong way"},   # 40 characters
-               right: {text: "Scrape food off, then load", cue: "the right way"}}        # spoken after the wrong way
-    remotion: {scene: tally, title: "Water for one full load", each: "1 jug = 1 gallon",  # numbers as objects to count
-               groups: [{value: 27, icon: jug, label: "By hand", cue: "twenty seven gallons"},           # 1 or 2 groups
-                        {value: 3.5, display: "3.5", icon: jug, label: "Efficient dishwasher", color: mint, cue: "three and a half"}]}
+               wrong: {text: "Rinse every plate under running water", cue: "the wrong way"},   # 40 characters
+               right: {text: "Scrape food into the trash, then load", cue: "the right way"}}  # spoken after the wrong way
+    remotion: {scene: tally, each: "1 jug = 1 gallon",            # numbers as objects to count
+               groups: [{value: 27, icon: jug, label: "By hand, water running", cue: "twenty seven gallons"},  # 1 or 2 groups
+                        {value: 3.5, display: "3.5", icon: jug, label: "Water saving dishwasher", color: mint, cue: "three and a half"}]}
 ```
 
 - machines: dishwasher, fridge, washer, water_heater, ac_unit, toilet, bulb, panel, box
+- parts a pointer or zoom can go to: dishwasher (buttons, display, handle, door), fridge (freezer, door,
+  handle), washer (door, knob, panel), water_heater (hot_pipe, cold_pipe, tank, burner), ac_unit (fan,
+  grille, top), toilet (tank, lever, bowl, base), bulb (glass, base), panel (breakers, switch, door),
+  box (top, front)
 - moods (mild only, brand rule "no shocked faces"): calm, happy, worried, tired, confused, proud
 - effects: heat, cold, water, bubbles, air, steam, glow, sparkle
 - tally icons: drop, jug, bolt, flame, snow, clock, plate, shirt, bulb, leaf, house. `value` is 0.5 to 30 in
   steps of 0.5 (3.5 draws half of the fourth object); for bigger numbers count in units with `each:`
   ("1 jug = 10 gallons"). `display` (8 characters) is the number shown when the count ends.
+- `words` take the place of a fixed title: say the number or the point the voice is saying right then.
 - Machines only: no people, no animals, no look-alikes of known cartoon characters, logos or brands.
 - The wrong way never shows a repair, a gas, refrigerant or mains-electricity task, or anything unsafe to copy.
 
 With the cartoon mix on, intake sends a Short back when it has 2 or more plain text slides (narrated `card`
-scenes with no `remotion:` block) or no cartoon scene at all. Scene 1 still opens on a narrated `flux` or
-`diagram` visual (with a `toon` block on top, so a Remotion problem still opens on the answer picture).
-`examples/TEST-SHORT-004.md` uses all three; render it with test mode and `remotion_test` ticked.
+scenes with no `remotion:` block), no cartoon scene at all, no `cartoon:` palette or opening, or an opening
+that scene 1 doesn't really do. The look-alike gate (pipeline/originality.py, group 4) sends a Short back
+when it has the same palette or opening as the Short just before it, or the same whole look as one of the
+6 before it; a batch may use a palette twice and an opening 3 times at most. Music rotates by id, so
+neighbouring Shorts never share a track. Scene 1 still opens on a narrated `flux` or `diagram` visual
+(with the cartoon block on top, so a Remotion problem still opens on the answer picture).
+`examples/TEST-SHORT-004.md` and `TEST-SHORT-005.md` are two samples with different looks; render them
+with test mode and `remotion_test` ticked.
 
 ## Autopilot scripts (PHASE1_OPERATIONS)
 
