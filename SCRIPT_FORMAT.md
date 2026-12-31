@@ -189,6 +189,38 @@ neighbouring Shorts never share a track. Scene 1 still opens on a narrated `flux
 `examples/TEST-SHORT-004.md` and `TEST-SHORT-005.md` are two samples with different looks; render them
 with test mode and `remotion_test` ticked.
 
+## Realistic look scenes (optional, `renderer: mixed` and `realistic_scenes: true`)
+
+Off by default; TEST- items get them on test runs. Every picture is a photo-real FLUX picture (styles
+`photo`, `macro`, `studio`); only label chips, glow, focus marks, big words and the subtitles are drawn on
+top. Drawn scenes (toon, tally, versus, inside, diagrams) fail the realism check at intake.
+
+```yaml
+look: {mode: realistic, grade: warm, opening: close_up, focus: ring, camera: push_in, transition: pop}
+scenes:
+  - narration: "Here's what really cleans your dishes."
+    visual: {type: flux, style: studio, light: "soft warm amber", prompt: "a stainless steel dishwasher ..."}
+    remotion: {scene: photo, move: turn, words: [{text: "What cleans?"}]}
+  - narration: "A spinning spray arm shoots hot water up at every plate."
+    visual: {type: flux, style: photo, prompt: "the inside of an open dishwasher ..."}
+    remotion:
+      scene: photo
+      chips: [{text: "Spray arm", point: [0.5, 0.72], cue: "spray arm"}]
+      glow: [{kind: water, path: [[0.32, 0.74], [0.5, 0.48]], cue: "shoots hot water"}]
+```
+
+- `look`: grade (daylight, warm, cool, golden, crisp), opening, focus (ring, spotlight, bracket), camera
+  (push_in, pan, tilt, pull_out, turn), transition. Anything left out is picked from the id. The look-alike
+  gate checks grade and opening against the Short before, and the whole look against recent Shorts.
+- `photo`: words (up to 6, 1-3 words each), chips (up to 3, 18 characters), glow (up to 2; heat, current,
+  water, light), focus (up to 3), move. Points are fractions of the picture; check them on the review sheet,
+  because a part's place in an AI picture is a guess.
+- `photovs`: comparison topics only (`hook_type: comparison`). Its own picture is the left side,
+  `right_scene: N` is the right side; left/right take a label and up to 3 lines.
+- `from_scene: N` on photo or photovs shows scene N's picture again. Give the scene the same flux prompt as
+  scene N too: images.py draws a prompt used twice only once (about 35 minutes saved on the free runner).
+- `studio` style takes `light:` for the backdrop colour; change it per video.
+
 ## Autopilot scripts (PHASE1_OPERATIONS)
 
 Scripts written by the weekly writer routine go to `autopilot/batches/<BATCH>__<ID>.md` in Drive, never
