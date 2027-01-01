@@ -185,3 +185,10 @@ class ApartHoldTest(unittest.TestCase):
         s = load_script(EXAMPLES / "TEST-SHORT-009.md")
         jobs = {i: p for i, _, p, _ in rs.plan("TEST-SHORT-009", s, fake_tts(s), with_pictures(5), ON)}
         self.assertEqual(jobs[3]["spec"]["apart"]["secs"], 2.0)
+
+
+class CropTest(unittest.TestCase):
+    def test_closer_crop_keeps_the_frame_size(self):
+        from PIL import Image
+        im = Image.new("RGB", (1080, 1920))
+        self.assertEqual(images.crop_in(im, {"center": [0.5, 0.33], "zoom": 1.8}, 1080, 1920).size, (1080, 1920))

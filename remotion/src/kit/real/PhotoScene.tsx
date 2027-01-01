@@ -1,8 +1,8 @@
 import React from "react";
-import { interpolate, useCurrentFrame, useVideoConfig } from "remotion";
+import { Easing, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { useZone } from "../../lib";
 import type { KitProps } from "../../SceneRouter";
-import { Camera, Chip, FocusMark, Glow, GlowKind, Photo, RealPill, RealStage, RealStyle, RealWords, clamp, easeOut } from "./lib";
+import { Camera, Chip, FocusMark, Glow, GlowKind, Photo, RealPill, RealStage, RealStyle, RealWords, clamp } from "./lib";
 
 // Realistic: the scene's own photo-real picture with a real camera move, a focus mark on the part as
 // it is named, invisible things glowing on top, and big spoken words.
@@ -22,11 +22,12 @@ export type PhotoSpec = {
 
 /** The outside photo split down the middle; its halves slide apart and back into depth. */
 const Apart: React.FC<{ src: string; t: number; secs: number; s: number; dur: number; seed: string; style?: RealStyle; w: number; h: number }> = ({ src, t, secs, s, dur, seed, style, w, h }) => {
-  const p = interpolate(s, [t, t + secs], [0, 1], { ...clamp, easing: easeOut });
+  // eases in and out, so the opening is seen for the whole hold, not mostly in its first moment
+  const p = interpolate(s, [t, t + secs], [0, 1], { ...clamp, easing: Easing.inOut(Easing.cubic) });
   if (p >= 1) return null;
   const half = (left: boolean) => (
     <div style={{ position: "absolute", top: 0, left: left ? 0 : w / 2, width: w / 2, height: h, overflow: "hidden",
-      translate: `${(left ? -1 : 1) * p * w * 0.62}px 0px`, scale: 1 - 0.12 * p, opacity: 1 - 0.6 * p,
+      translate: `${(left ? -1 : 1) * p * w * 0.62}px 0px`, scale: 1 - 0.12 * p, opacity: p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4,
       boxShadow: p > 0 ? "0 0 60px rgba(0,0,0,0.65)" : undefined }}>
       <div style={{ position: "absolute", top: 0, left: left ? 0 : -w / 2, width: w, height: h }}>
         <Photo src={src} s={Math.min(s, t)} dur={dur} move="push_in" grade={style?.grade} seed={seed} />

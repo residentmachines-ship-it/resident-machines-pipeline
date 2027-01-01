@@ -431,6 +431,17 @@ def placeholder(w, h, idx):
 
 # ---------------------------------------------------------------- main
 
+def crop_in(img, crop, W, H):
+    """visual.crop {center: [x, y], zoom: k}: a closer crop of the picture, same shape, e.g. to leave
+    out a part the picture got wrong (FLUX's made-up lettering on TEST-SHORT-009's breaker)."""
+    k = max(1.0, min(3.0, float(crop.get("zoom") or 1.0)))
+    cx, cy = (crop.get("center") or [0.5, 0.5])[:2]
+    w, h = W / k, H / k
+    x0 = min(max(0.0, cx * W - w / 2), W - w)
+    y0 = min(max(0.0, cy * H - h / 2), H - h)
+    return img.crop((round(x0), round(y0), round(x0 + w), round(y0 + h))).resize((W, H), Image.LANCZOS)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("item")
@@ -489,6 +500,8 @@ def main():
                 if img.size != (gw, gh):
                     raise PipelineError(f"scene {i}: image came back at the wrong size")
                 img = fit_cover(img, W, H)
+                if isinstance(v.get("crop"), dict):
+                    img = crop_in(img, v["crop"], W, H)
             elif v["type"] == "diagram":
                 img = motion.draw_diagram(W, H, v, background)
             else:
