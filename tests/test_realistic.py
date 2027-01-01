@@ -205,3 +205,32 @@ class SoftenTest(unittest.TestCase):
         spread = lambda box: max(p[0] for p in out.crop(box).getdata()) - min(p[0] for p in out.crop(box).getdata())
         self.assertGreater(spread((180, 400, 220, 440)), 200)   # in focus: stripes kept
         self.assertLess(spread((20, 20, 60, 60)), 120)          # background: stripes melted
+
+
+class AdoptionChecksTest(unittest.TestCase):
+    def setUp(self):
+        from pipeline import short_openings
+        self.so = short_openings
+
+    def test_drawn_infographic_fails_the_realism_check(self):
+        s = preview()
+        s["scenes"][1]["remotion"] = {"scene": "number", "value": 27}
+        self.assertTrue(any("drawn" in w for w in self.so.text_slide_problems(s, ON)))
+
+    def test_a_short_without_the_realistic_look_is_sent_back(self):
+        s = preview()
+        s.pop("look")
+        self.assertTrue(any("look" in w for w in self.so.style_problems(s, ON)))
+
+    def test_more_than_five_photos_is_sent_back(self):
+        s = preview()
+        for k in range(3):
+            sc = copy.deepcopy(s["scenes"][2])
+            sc["visual"]["prompt"] += f" variant {k}"
+            s["scenes"].append(sc)
+        self.assertTrue(any("photos" in w for w in self.so.text_slide_problems(s, ON)))
+
+    def test_both_samples_pass_intake(self):
+        for n in ("007", "008", "009"):
+            s = load_script(EXAMPLES / f"TEST-SHORT-{n}.md")
+            self.assertEqual(self.so.text_slide_problems(s, ON) + self.so.style_problems(s, ON), [], n)

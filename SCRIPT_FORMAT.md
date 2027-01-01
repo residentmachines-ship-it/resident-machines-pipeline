@@ -191,35 +191,61 @@ with test mode and `remotion_test` ticked.
 
 ## Realistic look scenes (optional, `renderer: mixed` and `realistic_scenes: true`)
 
-Off by default; TEST- items get them on test runs. Every picture is a photo-real FLUX picture (styles
-`photo`, `macro`, `studio`); only label chips, glow, focus marks, big words and the subtitles are drawn on
-top. Drawn scenes (toon, tally, versus, inside, diagrams) fail the realism check at intake.
+The Shorts style Balu approved on Jan 1, 2027 (samples TEST-SHORT-008 dishwasher and TEST-SHORT-009 fuse vs
+breaker). Off by default; TEST- items get it on test runs. Every picture is a photo-real FLUX picture (styles
+`photo`, `macro`, `studio`). Drawn on top of a photo only: label chips, glow, focus marks, glass wrong/right
+cards with the coral cross, big words and the subtitles. Drawn pictures (toon, tally, versus, inside, number,
+bars, thermo, cycle, steps, diagrams) fail the realism check at intake. Long videos stay as they are.
 
 ```yaml
-look: {mode: realistic, grade: warm, opening: close_up, focus: ring, camera: push_in, transition: pop}
+look: {mode: realistic, grade: daylight, opening: question, focus: spotlight, camera: pan, transition: slide}
 scenes:
-  - narration: "Here's what really cleans your dishes."
-    visual: {type: flux, style: studio, light: "soft warm amber", prompt: "a stainless steel dishwasher ..."}
-    remotion: {scene: photo, move: turn, words: [{text: "What cleans?"}]}
-  - narration: "A spinning spray arm shoots hot water up at every plate."
-    visual: {type: flux, style: photo, prompt: "the inside of an open dishwasher ..."}
+  - narration: "Do you rinse dishes before the dishwasher? Most of the time, you can skip that."
+    visual: {type: flux, style: studio, light: "soft cool daylight blue", prompt: "a modern stainless steel ..."}
+    remotion: {scene: photo, move: turn, words: [{text: "Skip the rinse?", cue: "rinse dishes"}]}
+  - narration: "The wrong way: rinsing every plate under running water. The right way: scrape ..."
+    visual: {type: flux, style: photo, prompt: "a kitchen sink with the tap running ..."}   # same prompt as scene 2
+    remotion:
+      scene: wrongright
+      from_scene: 2
+      wrong: {text: "Rinse every plate", cue: "rinsing every plate", point: [0.63, 0.3]}
+      right: {text: "Scrape, then load", cue: "scrape the food"}
+  - narration: "Many newer dishwashers check how dirty the water is, then wash longer or shorter to match."
+    visual: {type: flux, style: macro, prompt: "the bottom of an empty dishwasher tub ..."}
     remotion:
       scene: photo
-      chips: [{text: "Spray arm", point: [0.5, 0.72], cue: "spray arm"}]
-      glow: [{kind: water, path: [[0.32, 0.74], [0.5, 0.48]], cue: "shoots hot water"}]
+      apart: {from_scene: 1, cue: "many newer dishwashers", secs: 2}
+      glow: [{kind: water, path: [[0.3, 0.52], [0.5, 0.45], [0.7, 0.52]], cue: "check how dirty"}]
 ```
 
-- `look`: grade (daylight, warm, cool, golden, crisp), opening, focus (ring, spotlight, bracket), camera
-  (push_in, pan, tilt, pull_out, turn), transition. Anything left out is picked from the id. The look-alike
-  gate checks grade and opening against the Short before, and the whole look against recent Shorts.
-- `photo`: words (up to 6, 1-3 words each), chips (up to 3, 18 characters), glow (up to 2; heat, current,
-  water, light), focus (up to 3), move. Points are fractions of the picture; check them on the review sheet,
-  because a part's place in an AI picture is a guess.
+- `look` (required when the realistic look is on): mode realistic, grade (daylight, warm, cool, golden,
+  crisp), opening (question, wrong_way_first, surprising_number, close_up, versus), focus (ring, spotlight,
+  bracket), camera (push_in, pan, tilt, pull_out, turn), transition (pop, slide, wipe). Anything left out is
+  picked from the id. No-template rule: the look-alike gate sends back a Short with the same grade or opening as
+  the Short before it, or the same whole look as a recent Short, and a batch where every Short uses one camera
+  or focus. The opening must be what scene 1 really does (a turn or push-in is close_up, a number in the big
+  words is surprising_number, a question is question, photovs is versus).
+- `photo`: words (up to 6, 1-3 words each), chips (up to 3, 18 characters; `pin: true` draws a line to the
+  part, and the label is lifted above the subtitles), glow (up to 2; heat, current, water, light: glow for the
+  things you can't see), focus (up to 3), move, and `apart` (pull-apart depth view: scene N's outside photo
+  opens in two halves onto this scene's inside photo; `secs` 0.6 to 3, about 2 reads best).
+- `wrongright` over a photo: glass cards; `wrong.point` puts the coral cross on the mistake itself, never on an
+  object that isn't the mistake.
 - `photovs`: comparison topics only (`hook_type: comparison`). Its own picture is the left side,
   `right_scene: N` is the right side; left/right take a label and up to 3 lines.
-- `from_scene: N` on photo or photovs shows scene N's picture again. Give the scene the same flux prompt as
-  scene N too: images.py draws a prompt used twice only once (about 35 minutes saved on the free runner).
-- `studio` style takes `light:` for the backdrop colour; change it per video.
+- `from_scene: N` on photo, photovs and wrongright shows scene N's picture again. Give the scene the same flux
+  prompt as scene N too: images.py draws a prompt used twice only once. At most 5 different photos per Short
+  (about 35 minutes each on the free runner).
+- Picture fixes on `visual`: `light` (studio backdrop colour; change it per video), `crop` {center, zoom} (a
+  closer crop), `sharp` [x0, y0, x1, y1] (that part in focus, the rest softened like a real lens) and `blur`
+  [[x0, y0, x1, y1], ...] (soften boxes, for example labels FLUX filled with made-up words).
+- What the samples taught: FLUX does not reliably draw one part inside a machine (the spray arm in the tub
+  failed twice); show the part on its own as a studio photo instead. Surfaces with printed labels (breaker
+  panels, control panels) come back with made-up words; plan `sharp`/`blur` or pick another view. Points for
+  chips, glow and the cross are guesses until checked on the review sheet and frames sheet.
+- Keep chips and glows out of the subtitle band (about 0.6 to 0.73 of the height).
+- Test renders (TEST- items) also get check_small.mp4 (540 wide) and frames_sheet.jpg (one frame a second)
+  in the preview folder, for checking motion.
 
 ## Autopilot scripts (PHASE1_OPERATIONS)
 

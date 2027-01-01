@@ -80,7 +80,10 @@ def cartoon_on(cfg):
 
 
 REAL = ("photo", "photovs")
-DRAWN = ("toon", "tally", "versus", "inside")   # code-drawn pictures: fail Balu's realism check (Dec 31)
+# code-drawn pictures: fail Balu's realism check (Dec 31): cartoon scenes, drawn inside views and the drawn
+# infographic kit scenes. reveal (a photo with highlights) and the realistic kinds stay.
+DRAWN = ("toon", "tally", "versus", "inside", "number", "bars", "thermo", "cycle", "steps")
+MAX_REAL_PHOTOS = 5   # about 35 min a photo on the free runner; reuse photos with from_scene / apart
 
 
 def real_on(cfg):
@@ -114,6 +117,10 @@ def realism_problems(script, cfg):
             why.append(f"scene {i}: a diagram is a drawn picture; use a photo scene")
     if not any(k in REAL for k in kinds):
         why.append("realistic look: the Short needs photo scenes")
+    photos = {(sc.get("visual") or {}).get("prompt") for sc in scenes if (sc.get("visual") or {}).get("type") == "flux"}
+    if len(photos) > MAX_REAL_PHOTOS:
+        why.append(f"{len(photos)} different photos; keep {MAX_REAL_PHOTOS} at most and show one again with from_scene "
+                   f"(each photo takes about 35 minutes to draw)")
     return why
 
 
@@ -171,6 +178,8 @@ def style_problems(script, cfg):
     """Cartoon mix on: the Short names its look, and its opening is what scene 1 really does."""
     if script.get("format") != "short":
         return []
+    if real_on(cfg) and not cartoon_on(cfg) and not is_realistic(script):
+        return ["realistic look is on: set look: {mode: realistic, grade, opening} (no-template rule)"]
     real = is_realistic(script)
     if not (real_on(cfg) if real else cartoon_on(cfg)):
         return []
