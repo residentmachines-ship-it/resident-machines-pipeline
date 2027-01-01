@@ -192,3 +192,16 @@ class CropTest(unittest.TestCase):
         from PIL import Image
         im = Image.new("RGB", (1080, 1920))
         self.assertEqual(images.crop_in(im, {"center": [0.5, 0.33], "zoom": 1.8}, 1080, 1920).size, (1080, 1920))
+
+
+class SoftenTest(unittest.TestCase):
+    def test_sharp_part_stays_and_the_rest_softens(self):
+        from PIL import Image, ImageDraw
+        im = Image.new("RGB", (400, 700), (0, 0, 0))
+        d = ImageDraw.Draw(im)
+        for x in range(0, 400, 8):
+            d.line([(x, 0), (x, 700)], fill=(255, 255, 255), width=3)
+        out = images.soften(im, [0.3, 0.4, 0.7, 0.7], [])
+        spread = lambda box: max(p[0] for p in out.crop(box).getdata()) - min(p[0] for p in out.crop(box).getdata())
+        self.assertGreater(spread((180, 400, 220, 440)), 200)   # in focus: stripes kept
+        self.assertLess(spread((20, 20, 60, 60)), 120)          # background: stripes melted

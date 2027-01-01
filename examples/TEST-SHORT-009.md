@@ -52,7 +52,7 @@ scenes:
       glow:
         - {kind: heat, path: [[0.5, 0.55]], cue: "melts"}
   - narration: "A breaker has a switch that flips off instead. Once the problem is fixed, it can be switched back on."
-    visual: {type: flux, style: macro, prompt: "extreme close-up of one plain black home circuit breaker toggle switch flipped down to off, smooth blank plastic with no printing, no labels and no markings anywhere, filling the frame", crop: {center: [0.5, 0.33], zoom: 1.8}}
+    visual: {type: flux, style: macro, prompt: "a row of plain black home circuit breakers with blank unmarked switches in an open electrical panel, one breaker switch flipped to the off position", sharp: [0.31, 0.43, 0.61, 0.76], blur: [[0.42, 0.58, 0.6, 0.67], [0.31, 0.67, 0.49, 0.76], [0.6, 0.53, 0.86, 0.74], [0.32, 0.36, 0.5, 0.44]]}
     remotion:
       scene: photo
       move: push_in
@@ -60,7 +60,7 @@ scenes:
         - {text: "Flips off", cue: "flips off"}
         - {text: "Back on", cue: "switched back on"}
       chips:
-        - {text: "Switch", point: [0.5, 0.7], pin: true, cue: "a switch"}
+        - {text: "Switch", point: [0.5, 0.48], pin: true, cue: "a switch"}
   - narration: "So a fuse works once. A breaker works again and again."
     visual: {type: flux, style: macro, prompt: "a single old screw-in glass household plug fuse with a metal base and a thin metal strip visible through its glass window, on a plain dark grey surface"}
     remotion:

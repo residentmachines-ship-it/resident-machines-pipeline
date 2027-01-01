@@ -442,6 +442,24 @@ def crop_in(img, crop, W, H):
     return img.crop((round(x0), round(y0), round(x0 + w), round(y0 + h))).resize((W, H), Image.LANCZOS)
 
 
+def soften(img, sharp, boxes):
+    """Shallow-focus fix for made-up lettering in a FLUX photo. visual.sharp [x0, y0, x1, y1] keeps that
+    part in focus and softens the rest like a real lens; visual.blur [[x0, y0, x1, y1], ...] softens
+    each box even inside the sharp part (labels FLUX filled with fake words). Fractions of the picture."""
+    from PIL import ImageDraw, ImageFilter
+    W, H = img.size
+    box = lambda b: (round(b[0] * W), round(b[1] * H), round(b[2] * W), round(b[3] * H))
+    soft = img.filter(ImageFilter.GaussianBlur(W * 0.011))
+    mask = Image.new("L", (W, H), 255 if sharp else 0)   # 255 = soft
+    d = ImageDraw.Draw(mask)
+    if sharp:
+        d.rounded_rectangle(box(sharp), radius=round(W * 0.03), fill=0)
+    for b in boxes:
+        d.rounded_rectangle(box(b), radius=round(W * 0.01), fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(W * 0.012))
+    return Image.composite(soft, img, mask)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("item")
@@ -502,6 +520,8 @@ def main():
                 img = fit_cover(img, W, H)
                 if isinstance(v.get("crop"), dict):
                     img = crop_in(img, v["crop"], W, H)
+                if v.get("sharp") or v.get("blur"):
+                    img = soften(img, v.get("sharp"), v.get("blur") or [])
             elif v["type"] == "diagram":
                 img = motion.draw_diagram(W, H, v, background)
             else:
