@@ -427,6 +427,8 @@ def scene_props(item, s, sc, index, words, dur, frames, image=None):
         if r.get("apart"):
             ap = timed([r["apart"]])[0]
             spec["apart"] = {"image": f"plate_{int(r['apart']['from_scene']):02d}.png", "t": ap["t"]}
+            if r["apart"].get("secs"):
+                spec["apart"]["secs"] = float(r["apart"]["secs"])
         for c in spec.get("chips") or []:
             if not c.get("pin"):   # a pinned chip keeps its dot on the part; the label is lifted in Chip
                 c["point"] = clear_of_captions(c["point"])
@@ -490,6 +492,8 @@ def _photo_extras(r, idx, narr):
         ap = r["apart"]
         _need(isinstance(ap, dict) and isinstance(ap.get("from_scene"), int) and ap["from_scene"] >= 1, idx,
               "apart needs from_scene: the scene whose outside photo opens")
+        if ap.get("secs") is not None:
+            _need(isinstance(ap["secs"], (int, float)) and 0.6 <= ap["secs"] <= 3, idx, "apart secs is 0.6 to 3")
         _timed(ap, idx, narr, "apart")
     chips = r.get("chips") or []
     _need(len(chips) <= 3, idx, "photo takes 3 chips or fewer")

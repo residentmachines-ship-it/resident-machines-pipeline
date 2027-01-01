@@ -17,12 +17,12 @@ export type PhotoSpec = {
   beats?: number[];
   style?: RealStyle;
   // pull-apart depth view: the outside photo opens in two halves at t and shows this scene's inside photo
-  apart?: { image: string; t: number };
+  apart?: { image: string; t: number; secs?: number };
 };
 
 /** The outside photo split down the middle; its halves slide apart and back into depth. */
-const Apart: React.FC<{ src: string; t: number; s: number; dur: number; seed: string; style?: RealStyle; w: number; h: number }> = ({ src, t, s, dur, seed, style, w, h }) => {
-  const p = interpolate(s, [t, t + 1.1], [0, 1], { ...clamp, easing: easeOut });
+const Apart: React.FC<{ src: string; t: number; secs: number; s: number; dur: number; seed: string; style?: RealStyle; w: number; h: number }> = ({ src, t, secs, s, dur, seed, style, w, h }) => {
+  const p = interpolate(s, [t, t + secs], [0, 1], { ...clamp, easing: easeOut });
   if (p >= 1) return null;
   const half = (left: boolean) => (
     <div style={{ position: "absolute", top: 0, left: left ? 0 : w / 2, width: w / 2, height: h, overflow: "hidden",
@@ -55,9 +55,9 @@ export const PhotoScene: React.FC<KitProps<PhotoSpec>> = ({ pillar, seed, spec }
     <RealStage transition={st?.transition} s={s}>
       <Photo src={spec.image} s={s} dur={spec.dur} move={spec.move ?? st?.camera ?? "push_in"} grade={st?.grade} seed={seed} beats={spec.beats}
         focus={lit ? { x: lit.point[0], y: lit.point[1], t: lit.t } : undefined}
-        blur={spec.apart ? interpolate(s, [spec.apart.t, spec.apart.t + 1.1], [10, 0], clamp) : 0}
-        dim={spec.apart ? interpolate(s, [spec.apart.t, spec.apart.t + 1.1], [0.45, 0], clamp) : 0} />
-      {spec.apart ? <Apart src={spec.apart.image} t={spec.apart.t} s={s} dur={spec.dur} seed={seed} style={st} w={w} h={h} /> : null}
+        blur={spec.apart ? interpolate(s, [spec.apart.t, spec.apart.t + (spec.apart.secs ?? 1.1)], [10, 0], clamp) : 0}
+        dim={spec.apart ? interpolate(s, [spec.apart.t, spec.apart.t + (spec.apart.secs ?? 1.1)], [0.45, 0], clamp) : 0} />
+      {spec.apart ? <Apart src={spec.apart.image} t={spec.apart.t} secs={spec.apart.secs ?? 1.1} s={s} dur={spec.dur} seed={seed} style={st} w={w} h={h} /> : null}
       {(spec.glow ?? []).map((g, i) => (
         <Glow key={i} kind={g.kind} path={g.path} t={g.t} s={s} w={w} h={h} />
       ))}

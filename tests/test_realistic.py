@@ -178,3 +178,10 @@ class WrongRightCrossTest(unittest.TestCase):
         jobs = {i: p for i, _, p, _ in rs.plan("TEST-SHORT-008", s, fake_tts(s), with_pictures(6), ON)}
         self.assertEqual(jobs[3]["spec"]["image"], "plate_02.png")
         self.assertEqual(jobs[3]["spec"]["wrong"]["point"], [0.63, 0.3])
+
+
+class ApartHoldTest(unittest.TestCase):
+    def test_fuse_pull_apart_takes_two_seconds(self):
+        s = load_script(EXAMPLES / "TEST-SHORT-009.md")
+        jobs = {i: p for i, _, p, _ in rs.plan("TEST-SHORT-009", s, fake_tts(s), with_pictures(5), ON)}
+        self.assertEqual(jobs[3]["spec"]["apart"]["secs"], 2.0)

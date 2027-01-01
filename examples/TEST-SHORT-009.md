@@ -43,7 +43,7 @@ scenes:
     remotion:
       scene: photo
       move: push_in
-      apart: {from_scene: 1, cue: "inside a fuse"}
+      apart: {from_scene: 1, cue: "inside a fuse", secs: 2}
       words:
         - {text: "Strip melts", cue: "melts"}
         - {text: "Replace it", cue: "replaced"}
@@ -52,7 +52,7 @@ scenes:
       glow:
         - {kind: heat, path: [[0.5, 0.55]], cue: "melts"}
   - narration: "A breaker has a switch that flips off instead. Once the problem is fixed, it can be switched back on."
-    visual: {type: flux, style: macro, prompt: "a row of plain black home circuit breakers with blank unmarked switches in an open electrical panel, one breaker switch flipped to the off position"}
+    visual: {type: flux, style: macro, prompt: "extreme close-up of one plain black home circuit breaker toggle switch flipped down to off, smooth blank plastic with no printing, no labels and no markings anywhere, filling the frame"}
     remotion:
       scene: photo
       move: push_in
