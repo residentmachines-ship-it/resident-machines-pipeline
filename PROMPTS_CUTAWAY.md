@@ -1,5 +1,12 @@
 # Cutaway style: picture prompts and scene recipes
 
+> **Shorts with the realistic look.** When config.yaml has `realistic_scenes: true` (the realistic mix Balu
+> approved on Jan 1, 2027), Shorts use photo-real pictures of the real machines and parts instead of this
+> style: picture styles `photo`, `macro` and `studio`, with labels, glow and words drawn on top
+> (SCRIPT_FORMAT.md, "Realistic look scenes"). This file still covers long videos, and Shorts while that
+> switch is off. The brand bans hold in both styles: no photo-real people, fake damage, shocked faces or
+> live electrical or gas work.
+
 Resident Machines pictures are clean technical cutaways on the navy blueprint background, with the
 labels, arrows and moving dots added in code (pipeline/motion.py). FLUX draws the machine; code draws
 every word, so text in a picture is never AI-made and labels are always spelled right.

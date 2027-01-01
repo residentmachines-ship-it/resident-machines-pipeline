@@ -75,6 +75,9 @@ Rules the pipeline checks: required fields, title length, visual types, label/ar
 spoken in the scene, points between 0 and 1, diagram parts in the safe zone, card text fitting the safe
 zone, at least one narrated scene, Short length (60 s or less with music on YouTube, 90 s or less on
 Reels), loudness -14 LUFS, true peak below -1 dBTP. No photo-real people in prompts (brand rule).
+Brand rule for pictures: Shorts with the realistic look (`realistic_scenes: true`) use photo-real pictures
+of real machines and parts; long videos keep clean diagrams and cutaways. In both: no photo-real people,
+fake damage, shocked faces or live electrical or gas work.
 
 ## How a Short starts and ends (autopilot intake checks)
 
