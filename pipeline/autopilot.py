@@ -86,7 +86,7 @@ def narration_words(script):
     return sum(len((sc.get("narration") or "").split()) for sc in script.get("scenes") or [])
 
 
-def intake_checks(script, body, file_item, cal_ids, compliance, cal_rows=None):
+def intake_checks(script, body, file_item, cal_ids, compliance, cal_rows=None, cfg=None):
     """Reasons to reject one item before rendering (empty list = accepted by the code checks)."""
     why = []
     sid = str(script.get("id", ""))
@@ -114,6 +114,8 @@ def intake_checks(script, body, file_item, cal_ids, compliance, cal_rows=None):
         why.append("compliance audit: " + (f"FAIL ({str(c.get('reasons', ''))[:200]})"
                                            if str(c.get("result", "")).upper() == "FAIL" else "no PASS recorded"))
     why += short_openings.short_problems(script, cal_rows)  # answer first, 100 words or fewer, live related_long
+    why += short_openings.text_slide_problems(script, cfg)   # cartoon mix on: no plain text slides
+    why += short_openings.style_problems(script, cfg)        # cartoon mix on: look named, opening real
     return why
 
 
@@ -390,7 +392,7 @@ def step_intake(cal, drive, inbox, cfg, dry):
             except PipelineError as e:
                 result["rejected"][i] = [str(e)]
                 continue
-            why = intake_checks(s, body, i, {r["id"] for r in cal.rows}, comp, cal.rows)
+            why = intake_checks(s, body, i, {r["id"] for r in cal.rows}, comp, cal.rows, cfg)
             if why:
                 result["rejected"][i] = why
             else:

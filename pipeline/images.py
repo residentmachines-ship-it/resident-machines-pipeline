@@ -115,7 +115,15 @@ def time_for_another(last_secs, now=None):
 _TAIL = ("one object centered with clear empty space around it, plain deep navy blueprint background "
          "with a faint grid, warm amber and mint accent glow, crisp simple shapes, unlabeled, "
          "no text, no letters, no numbers, no logos, no people, no hands, no faces")
+_PHOTO_TAIL = ("photorealistic, real materials and textures, natural colours, soft natural light, shallow depth of "
+               "field, sharp focus on the subject, one object centered with space around it, "
+               "no text, no letters, no numbers, no logos, no brand names, no people, no hands, no faces")
 STYLES = {
+    # realistic look (Balu, Dec 31): real photos of outside views and real parts, never people
+    "photo": "realistic photo of {subject}, clean tidy home, " + _PHOTO_TAIL,
+    "macro": "realistic macro photo of {subject}, close-up filling the frame, " + _PHOTO_TAIL,
+    "studio": ("studio product photo of {subject}, standing alone on a seamless studio backdrop lit with {light} "
+               "light, soft reflections on metal and glass, realistic materials, " + _PHOTO_TAIL),
     "cutaway": ("technical cutaway illustration of {subject}, cross-section with the casing cut open to show "
                 "the parts inside, clean white line art with soft flat shading, three-quarter view, " + _TAIL),
     "isometric": ("isometric 3D illustration of {subject}, matte clay-like flat shading, simple geometric "
@@ -130,7 +138,7 @@ STYLES = {
 def flux_prompt(v):
     subject = re.sub(r"^\s*(a\s+)?(technical\s+)?cutaway( illustration)?\s+(of|showing)\s+", "",
                      v["prompt"].strip(), flags=re.I).rstrip(" .,")
-    return STYLES[v.get("style", "cutaway")].format(subject=subject)
+    return STYLES[v.get("style", "cutaway")].format(subject=subject, light=str(v.get("light") or "soft warm white"))
 PORT = 7861
 SD_BIN = Path(os.environ.get("SD_BIN_DIR", Path.home() / "sdcpp-bin"))
 
@@ -423,6 +431,35 @@ def placeholder(w, h, idx):
 
 # ---------------------------------------------------------------- main
 
+def crop_in(img, crop, W, H):
+    """visual.crop {center: [x, y], zoom: k}: a closer crop of the picture, same shape, e.g. to leave
+    out a part the picture got wrong (FLUX's made-up lettering on TEST-SHORT-009's breaker)."""
+    k = max(1.0, min(3.0, float(crop.get("zoom") or 1.0)))
+    cx, cy = (crop.get("center") or [0.5, 0.5])[:2]
+    w, h = W / k, H / k
+    x0 = min(max(0.0, cx * W - w / 2), W - w)
+    y0 = min(max(0.0, cy * H - h / 2), H - h)
+    return img.crop((round(x0), round(y0), round(x0 + w), round(y0 + h))).resize((W, H), Image.LANCZOS)
+
+
+def soften(img, sharp, boxes):
+    """Shallow-focus fix for made-up lettering in a FLUX photo. visual.sharp [x0, y0, x1, y1] keeps that
+    part in focus and softens the rest like a real lens; visual.blur [[x0, y0, x1, y1], ...] softens
+    each box even inside the sharp part (labels FLUX filled with fake words). Fractions of the picture."""
+    from PIL import ImageDraw, ImageFilter
+    W, H = img.size
+    box = lambda b: (round(b[0] * W), round(b[1] * H), round(b[2] * W), round(b[3] * H))
+    soft = img.filter(ImageFilter.GaussianBlur(W * 0.011))
+    mask = Image.new("L", (W, H), 255 if sharp else 0)   # 255 = soft
+    d = ImageDraw.Draw(mask)
+    if sharp:
+        d.rounded_rectangle(box(sharp), radius=round(W * 0.03), fill=0)
+    for b in boxes:
+        d.rounded_rectangle(box(b), radius=round(W * 0.01), fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(W * 0.012))
+    return Image.composite(soft, img, mask)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("item")
@@ -442,7 +479,8 @@ def main():
     flux, made, t0 = None, 0, time.time()
     plates = []
     store = PictureStore(a.item, cfg) if a.engine == "flux" else None
-    flux_total = sum(1 for sc in s["scenes"] if sc["visual"]["type"] == "flux")
+    flux_total = len({flux_prompt(sc["visual"]) for sc in s["scenes"] if sc["visual"]["type"] == "flux"})
+    made_for = {}  # prompt -> picture: a prompt used by two scenes is drawn once (about 35 min saved)
     flux_ready, last_secs = 0, 0.0
     (d / ".partial").unlink(missing_ok=True)
     try:
@@ -452,6 +490,9 @@ def main():
                 prompt = flux_prompt(v)
                 key = hashlib.sha256(f"{a.engine}|{gw}x{gh}|{prompt}".encode()).hexdigest()[:16]
                 raw = gen / f"scene_{i:02d}_{key}.png"
+                if not raw.exists() and prompt in made_for:
+                    shutil.copy(made_for[prompt], raw)
+                    flux_ready -= 1  # counted once, with the scene that drew it
                 if not raw.exists() and store:  # made in an earlier run
                     store.fetch(raw)
                 if not raw.exists():  # reused across retries of this step
@@ -472,10 +513,15 @@ def main():
                             store.keep(raw)
                     made += 1
                 flux_ready += 1
+                made_for.setdefault(prompt, raw)
                 img = Image.open(raw).convert("RGB")
                 if img.size != (gw, gh):
                     raise PipelineError(f"scene {i}: image came back at the wrong size")
                 img = fit_cover(img, W, H)
+                if isinstance(v.get("crop"), dict):
+                    img = crop_in(img, v["crop"], W, H)
+                if v.get("sharp") or v.get("blur"):
+                    img = soften(img, v.get("sharp"), v.get("blur") or [])
             elif v["type"] == "diagram":
                 img = motion.draw_diagram(W, H, v, background)
             else:

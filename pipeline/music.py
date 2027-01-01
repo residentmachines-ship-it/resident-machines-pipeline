@@ -19,6 +19,8 @@ The choice is fixed per item id, so re-renders pick the same track.
 import argparse
 import csv
 import hashlib
+import math
+import re
 import io
 import shutil
 import sys
@@ -42,10 +44,17 @@ def eligible(rows, fmt, mood):
     return ok
 
 
-def pick(rows, item):
+def pick(rows, item, rotate=False):
+    """rotate (cartoon mix on): Shorts with neighbouring ids never get the same track, so two videos in a
+    row never sound alike. Otherwise the track is fixed by a hash of the id, as before."""
     if not rows:
         return None
     rows = sorted(rows, key=lambda r: r["file_name"])
+    m = re.match(r"^RM-[SL](\d+)$", item) if rotate else None
+    if m and len(rows) > 1:
+        n = len(rows)
+        step = next(k for k in range(5, 5 + n * 2) if math.gcd(k, n) == 1)   # coprime: every track, no repeats in a row
+        return rows[(int(m.group(1)) * step) % n]
     return rows[int(hashlib.sha256(item.encode()).hexdigest(), 16) % len(rows)]
 
 
@@ -82,11 +91,14 @@ def main():
         return
     rows = [r for r in csv.DictReader(io.StringIO(csv_text)) if (r.get("file_name") or "").strip() in listing]
     cands = eligible(rows, s["format"], s.get("music_mood"))
+    cfg = read_json(d / "config.json") if (d / "config.json").exists() else {}
+    rot = (str(cfg.get("renderer", "")).lower() == "mixed" and s["format"] == "short"
+           and (cfg.get("cartoon_scenes") is True or cfg.get("realistic_scenes") is True))
     if needs_meta:
         both = [r for r in cands if (r.get("off_youtube_use_allowed") or "").strip().lower() in YES]
-        yt = pick(both, a.item) or pick(cands, a.item)
+        yt = pick(both, a.item, rot) or pick(cands, a.item, rot)
     else:
-        yt = pick(cands, a.item)
+        yt = pick(cands, a.item, rot)
     if not yt:
         write_json(d / "music.json", result)
         log(f"{a.item}: no matching track listed; voice-only render")
